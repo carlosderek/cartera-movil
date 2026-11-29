@@ -23,6 +23,14 @@ export function makeRates(pkg, fx) {
   return { rate, used };
 }
 
+// TIR anual desde el precio de hoy hasta un objetivo con fecha, contando los dividendos del camino.
+// Con menos de tres meses por delante no se anualiza: el resultado no dice nada.
+export function irrOf(target, dv, dateStr, pxNow) {
+  const n = daysUntil(dateStr);
+  if (!(isNum(target) && target > 0 && pxNow > 0 && n != null && n >= 90)) return null;
+  return Math.pow((target + (isNum(dv) ? dv : 0)) / pxNow, 365.25 / n) - 1;
+}
+
 export function compute(pkg, quotes) {
   const { live, fx } = quotes;
   const R = makeRates(pkg, fx);
@@ -61,7 +69,13 @@ export function compute(pkg, quotes) {
     const pot = isNum(base) && pxTh > 0 ? base / pxTh - 1 : null;              // potencial al escenario base
     const pxCur = isNum(px) ? priceIn(p.cur) : null;
     const vsBuy = p.buy > 0 && isNum(pxCur) ? pxCur / p.buy - 1 : null;          // precio frente a tu compra (en su moneda)
-    return { p, px, cur, chg, today, isLive, pot, vsBuy, src: isLive ? q.src : 'Escritorio', at: isLive ? q.at : Date.parse(pkg.generatedAt), val, dayPl: dpl, pl, plPct, priceIn, w: 0 };
+    // schema 3: TIR anual al base y ponderada por las probabilidades (si las cuatro suman 1)
+    const sc = (p.th && p.th.sc) || {};
+    const irr = sc.base ? irrOf(sc.base.p, sc.base.dv, sc.base.d, pxTh) : null;
+    let sw = 0, sp = 0;
+    ['bear', 'conservative', 'base', 'bull'].forEach((k) => { const s = sc[k]; if (!s || !isNum(s.p)) return; const pr = isNum(s.pr) ? (s.pr > 1 ? s.pr / 100 : s.pr) : null; if (pr > 0) { sw += pr; sp += pr * (s.p + (isNum(s.dv) ? s.dv : 0)); } });
+    const irrW = sw > 0.98 && sw < 1.02 && sc.base ? irrOf(sp / sw, 0, sc.base.d, pxTh) : null;
+    return { p, px, cur, chg, today, isLive, pot, irr, irrW, vsBuy, src: isLive ? q.src : 'Escritorio', at: isLive ? q.at : Date.parse(pkg.generatedAt), val, dayPl: dpl, pl, plPct, priceIn, w: 0 };
   });
   pos.forEach((d) => { d.w = value > 0 ? d.val / value : null; });
 
@@ -73,7 +87,8 @@ export function compute(pkg, quotes) {
     let pxIn = px;
     if (q && cur !== normCur(i.cur)) { const a = R.rate(cur), b = R.rate(i.cur); pxIn = a && b ? px * a / b : null; }
     const hit = isNum(pxIn) && isNum(i.trg) && (i.dir === 'above' ? pxIn >= i.trg : pxIn <= i.trg);
-    return { i, px: pxIn, chg: q ? q.chg : (sameDay ? i.chg : null), isLive: !!q, hit, dist: isNum(pxIn) && i.trg > 0 ? pxIn / i.trg - 1 : null };
+    // schema 3: `st` = el escritorio dice que algo impide comprarla aunque esté en precio
+    return { i, px: pxIn, chg: q ? q.chg : (sameDay ? i.chg : null), isLive: !!q, hit, blocked: !!i.st, irr: irrOf(i.base, 0, i.bd, pxIn), dist: isNum(pxIn) && i.trg > 0 ? pxIn / i.trg - 1 : null };
   });
 
   // Índice compuesto: variación del día (media ponderada de sus patas, como el escritorio).
@@ -98,7 +113,7 @@ export function compute(pkg, quotes) {
 
 // ---------- avisos agregados ----------
 export function alertsOf(pkg, M, quotes) {
-  const out = { data: [], sell: [], thesis: [], ideas: [], dates: [], later: [] };
+  const out = { data: [], sell: [], thesis: [], review: [], ideas: [], ideasBlocked: [], dates: [], later: [] };
   if (pkg.clone) out.data.push({ s: 'high', t: 'Datos del clon de pruebas', d: 'Este paquete lo subió el clon de pruebas del escritorio, no la app real.' });
   const age = (Date.now() - Date.parse(pkg.generatedAt)) / 86400000;
   if (age >= 2) out.data.push({ s: age >= 7 ? 'high' : 'med', t: 'Datos del escritorio de hace ' + Math.floor(age) + ' días', d: 'Nota de salud, avisos, escenarios y ciclo valen a esa fecha. Abre la app de escritorio para que suba una copia nueva.' });
@@ -113,6 +128,7 @@ export function alertsOf(pkg, M, quotes) {
     const p = d.p, th = p.th || {};
     (th.sell || []).forEach((s) => { if (s.x) out.sell.push({ p, s }); });
     (th.avisos || []).forEach((a) => out.thesis.push({ p, a }));
+    (th.rev || []).forEach((r) => { if (r.l === 'w') out.review.push({ p, r }); });   // solo los de atención; los informativos, en la ficha
     (th.ev || []).forEach((e) => { const n = daysUntil(e.d); if (n != null && n >= 0) (n <= 14 ? out.dates : out.later).push({ p, d: e.d, n, k: e.k, t: e.t, ok: e.ok }); });
     const ne = daysUntil(th.nextE);
     if (ne != null && ne >= 0 && !(th.ev || []).some((e) => e.d === th.nextE)) (ne <= 14 ? out.dates : out.later).push({ p, d: th.nextE, n: ne, k: 'Resultados', t: '', ok: null });
@@ -122,7 +138,8 @@ export function alertsOf(pkg, M, quotes) {
   out.thesis.sort((a, b) => (a.a.s === b.a.s ? 0 : a.a.s === 'high' ? -1 : 1));
   out.dates.sort((a, b) => a.n - b.n);
   out.later.sort((a, b) => a.n - b.n);
-  out.ideas = M.ideas.filter((x) => x.hit);
+  out.ideas = M.ideas.filter((x) => x.hit && !x.blocked);
+  out.ideasBlocked = M.ideas.filter((x) => x.hit && x.blocked);
   out.count = out.sell.length + out.thesis.filter((x) => x.a.s === 'high').length + out.ideas.length + out.data.filter((x) => x.s === 'high').length;
   return out;
 }

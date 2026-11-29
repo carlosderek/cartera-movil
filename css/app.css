@@ -252,3 +252,22 @@ h2 + .date-row { border-top: 0; }
 .hbar .good, .sw.good { background: var(--good); } .hbar .mid, .sw.mid { background: var(--mid); } .hbar .bad, .sw.bad { background: var(--bad); } .hbar .na, .sw.na { background: var(--fg3); }
 .h-good { color: var(--good); } .h-mid { color: var(--mid); } .h-bad { color: var(--bad); }
 .later { margin-top: 8px; }
+
+/* v1.4 (schema 3): TIR, claves de valoración, KPI críticos, revisión del modelo y estado de las ideas */
+.grid2.irr { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.grid2.irr small { font-size: 11.5px; white-space: normal; }
+.keys { margin: 0; padding: 0; list-style: none; }
+.keys li { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--fg2); line-height: 1.45; }
+.keys li:first-child { border-top: 0; padding-top: 0; }
+.kpi { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.kpi:first-of-type { border-top: 0; }
+.kpi > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.kpi b { font-size: 14px; font-weight: 600; }
+.kpi small { font-size: 12.5px; }
+.kpi .chip { flex: none; margin-top: 2px; white-space: nowrap; }
+.aitem.info { border-color: var(--line); }
+.aitem > p:first-child { margin-top: 0; }
+.fold.sub { margin-top: 12px; }
+.fold.sub h3 { margin: 0; }
+.prow-l small.why { white-space: normal; color: var(--fg3); font-size: 12px; line-height: 1.35; margin-top: 2px; }
+.prow-l small.wrap { white-space: normal; line-height: 1.35; }

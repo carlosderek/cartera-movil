@@ -104,6 +104,35 @@ Campos nuevos al final del paquete. Todos pueden ser `null`; el móvil acepta ta
   posiciones cripto de la cartera (igual que el escritorio).
 - `hist` no incluye la liquidez.
 
+## Añadido en `schema: 3` (escritorio v13.35, móvil 1.4)
+
+Campos nuevos dentro de cada tesis y de cada idea. Todos pueden faltar; el móvil acepta también `schema: 1` y `2`.
+Un móvil anterior a la 1.4 no abre un paquete `schema: 3`: pide actualizarse.
+
+```
+positions[].th: {
+  ...,
+  sc:    { base: { p, pr, d, dv }, … },   // dv = dividendos por acción acumulados hasta la fecha del escenario (solo si > 0)
+  rev:   [ { l ("w" atención | "i" informativo), c (código del aviso), t (texto, ≤ 420) } ],   // revisión automática del modelo, hasta 6, primero los de atención
+  revN:  número total de avisos de la revisión en el escritorio,
+  keys:  [ "texto", … ],   // claves de valoración ya redactadas (REIT: ecuación de rentabilidad, reparto del AFFO; mineras: precio normalizado e implícito), hasta 7
+  kpis:  [ { n (nombre), op (">=", "<=", "cualitativo"…), th (umbral), v (último dato), tx (último dato en texto), u (unidad), per (periodo), at (fecha), ok ("cumple" | "no_cumple" | "neutral" | "sin_dato") } ]   // solo los críticos, hasta 3
+}
+ideas[]: {
+  ...,
+  st:   { l (estado), w (motivo), k ("r" revisar | "w" esperar) } | null,   // solo si algo impide comprarla aunque esté en precio
+  by:   "regla" | "tir" | "rr" | "manual" | null,   // de dónde sale el disparo
+  bear: escenario negativo | null,
+  bd:   fecha del escenario base | null
+}
+```
+
+- **TIR anual** (la calcula el móvil): `((p + dv) / precio de hoy) ^ (365,25 / días hasta d) − 1`. Sin dato si falta la
+  fecha o quedan menos de 90 días. La ponderada usa `Σ pr × (p + dv)` y la fecha del base, y solo si las probabilidades suman 1.
+- **`rev` y `keys`** llevan cifras calculadas con el precio del escritorio: valen a fecha de `generatedAt`.
+- **`st`** no trae los estados que solo dependen del precio (comprar, cerca, lejos): esos los decide el móvil con su cotización.
+  Una idea con `st` no cuenta como «en precio de compra» aunque toque el disparo.
+
 ## Qué calcula el móvil y qué no
 
 - **Calcula** con los precios que descarga: valor de cada posición (`sh × precio × tipo de cambio`),
@@ -125,6 +154,6 @@ La clave de Twelve Data **no** va en el paquete: el móvil pide la suya en sus a
 
 ## Lo que el paquete no lleva
 
-Operaciones, dividendos, histórico de patrimonio, posiciones cerradas, KPIs y guías de las tesis,
+Operaciones, dividendos, histórico de patrimonio, posiciones cerradas, guías y KPI no críticos de las tesis,
 tesis completas (solo un recorte), lecturas FGA, datos de FRED, claves de fuentes de datos ni la
 credencial de GitHub.

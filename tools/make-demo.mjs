@@ -18,11 +18,13 @@ const positions = [
   pos({ id: 'p1', t: 'MSFT', n: 'Microsoft Corp.', cur: 'USD', fx: 0.92, sh: 30, px: 452.1, chg: 0.0081, buy: 310, ctry: 'EE. UU.', sec: 'Software', lo: 385, hi: 468, strat: 'Compounder',
     q: { y: 'MSFT', ex: 'NASDAQ', isin: 'US5949181045' },
     th: { conv: 5, health: 82, verdict: 'Tesis intacta', status: 'Vigente', cur: 'USD',
-      sc: { bear: { p: 340, pr: 0.15, d: d(365) }, conservative: { p: 430, pr: 0.25, d: d(365) }, base: { p: 540, pr: 0.45, d: d(365) }, bull: { p: 650, pr: 0.15, d: d(540) } },
+      sc: { bear: { p: 340, pr: 0.15, d: d(365) }, conservative: { p: 430, pr: 0.25, d: d(365) }, base: { p: 540, pr: 0.45, d: d(365), dv: 3.4 }, bull: { p: 650, pr: 0.15, d: d(540), dv: 5.2 } },
       text: 'Ejemplo inventado. Franquicia de software empresarial con nube creciendo a doble dígito.\n\nLa IA amplía el gasto por cliente.', cat: 'Resultados del trimestre; adopción de Copilot.', risks: 'Capex en centros de datos más alto de lo previsto.',
       sell: [{ t: 'Crecimiento de Azure por debajo del 20 % dos trimestres seguidos', l: 'alto', x: false }, { t: 'Margen operativo < 40 %', l: 'medio', x: false }],
       ev: [{ d: d(9), k: 'Resultados', t: 'Q2 fiscal', ok: true }, { d: d(40), k: 'Dividendo', t: 'Pago trimestral', ok: false }],
-      nextE: d(9), review: d(60), updated: d(-12), avisos: [] } }),
+      nextE: d(9), review: d(60), updated: d(-12), avisos: [],
+      kpis: [{ n: 'Crecimiento de Azure (interanual)', op: '>=', th: 20, v: 31, u: '%', per: 'Q1 fiscal', ok: 'cumple' }, { n: 'Margen operativo', op: '>=', th: 40, v: 44.6, u: '%', per: 'Q1 fiscal', ok: 'cumple' }],
+      rev: [{ l: 'i', c: 'rerating_short', t: 'El base aplica un múltiplo de 33 veces frente a 30 hoy en 12 meses, y ningún catalizador de re-rating tiene fecha dentro de ese plazo.' }], revN: 1 } }),
   pos({ id: 'p2', t: 'ASML', n: 'ASML Holding', cur: 'EUR', fx: 1, sh: 18, px: 668.4, chg: -0.0214, buy: 702, ctry: 'Países Bajos', sec: 'Semiconductores', lo: 590, hi: 940, strat: 'Calidad a buen precio',
     q: { y: 'ASML.AS', ex: 'AMS', isin: 'NL0010273215' },
     th: { conv: 4, health: 58, verdict: 'Vigilar', status: 'En revisión', cur: 'EUR',
@@ -30,14 +32,18 @@ const positions = [
       text: 'Ejemplo inventado. Monopolio en litografía EUV.', cat: 'Pedidos de High-NA.', risks: 'Restricciones de exportación a China.',
       sell: [{ t: 'Pedidos netos por debajo de 3.000 M€ dos trimestres', l: 'alto', x: true }],
       ev: [{ d: d(3), k: 'Día del inversor', t: 'Actualización de objetivos 2030', ok: true }], nextE: d(55), review: d(-2), updated: d(-30),
-      avisos: [{ s: 'high', t: 'Criterio de venta tocado', d: 'Los pedidos netos del último trimestre quedaron por debajo del umbral.' }, { s: 'med', t: 'Revisión vencida', d: 'La fecha de revisión de la tesis ya ha pasado.' }] } }),
+      avisos: [{ s: 'high', t: 'Criterio de venta tocado', d: 'Los pedidos netos del último trimestre quedaron por debajo del umbral.' }, { s: 'med', t: 'Revisión vencida', d: 'La fecha de revisión de la tesis ya ha pasado.' }],
+      kpis: [{ n: 'Pedidos netos trimestrales', op: '>=', th: 3000, v: 2630, u: 'M', per: '3T', ok: 'no_cumple' }, { n: 'Margen bruto', op: '>=', th: 51, v: 51.6, u: '%', per: '3T', ok: 'cumple' }],
+      rev: [{ l: 'w', c: 'rerating_nocat', t: 'El 62 % de la subida del base viene de que el mercado pague un múltiplo mayor, y no hay un catalizador con fecha que lo explique.' }, { l: 'i', c: 'guide_silent', t: 'Hay resultados posteriores al último dato de guía y no consta si la empresa la reafirmó.' }], revN: 2 } }),
   pos({ id: 'p3', t: 'ITX', n: 'Industria de Diseño Textil', cur: 'EUR', fx: 1, sh: 220, px: 51.3, chg: 0.0123, buy: 38.5, ctry: 'España', sec: 'Distribución', lo: 41.2, hi: 55.6,
     q: { y: 'ITX.MC', ex: 'BME', isin: 'ES0148396007' },
-    th: { conv: 4, health: 74, verdict: 'Tesis intacta', status: 'Vigente', cur: 'EUR', sc: { conservative: { p: 48, pr: 0.3 }, base: { p: 60, pr: 0.5 }, bull: { p: 70, pr: 0.2 } },
+    th: { conv: 4, health: 74, verdict: 'Tesis intacta', status: 'Vigente', cur: 'EUR', sc: { conservative: { p: 48, pr: 0.3, d: d(730), dv: 3.4 }, base: { p: 60, pr: 0.5, d: d(730), dv: 3.6 }, bull: { p: 70, pr: 0.2, d: d(730), dv: 3.8 } },
       text: 'Ejemplo inventado.', sell: [], ev: [{ d: d(12), k: 'Resultados', t: '9M', ok: true }], nextE: d(12), avisos: [] } }),
   pos({ id: 'p4', t: 'BP', n: 'BP plc', cur: 'GBX', fx: 0.0119, sh: 1500, px: 412.5, chg: -0.0087, buy: 455, ctry: 'Reino Unido', sec: 'Petróleo y gas', lo: 380, hi: 520, strat: 'Valor profundo',
     q: { y: 'BP.L', ex: 'LSE', isin: 'GB0007980591' },
-    th: { conv: 2, health: 35, verdict: 'Tesis debilitada', status: 'En revisión', cur: 'GBX', sc: { bear: { p: 330, pr: 0.35 }, base: { p: 480, pr: 0.5 }, bull: { p: 560, pr: 0.15 } },
+    th: { conv: 2, health: 35, verdict: 'Tesis debilitada', status: 'En revisión', cur: 'GBX', sc: { bear: { p: 330, pr: 0.35, d: d(900), dv: 60 }, base: { p: 480, pr: 0.5, d: d(900), dv: 64 }, bull: { p: 560, pr: 0.15, d: d(900), dv: 68 } },
+      keys: ['Precio normalizado de tu tabla: 72 (conservador 69 · optimista 77). Esta tesis usa 75 (+4 %).', 'La cotización descuenta brent a 66 US$/bbl (−8 % frente al normalizado, −5 % frente al contado).'],
+      kpis: [{ n: 'Deuda neta', op: '<=', th: 22, v: 26.1, u: 'MM', per: '3T', ok: 'no_cumple' }],
       text: 'Ejemplo inventado.', sell: [{ t: 'Recorte del dividendo', l: 'alto', x: false }], ev: [], avisos: [{ s: 'high', t: 'Deuda neta al alza', d: 'La deuda neta sube tres trimestres seguidos.' }] } }),
   pos({ id: 'p5', t: 'BTC', n: 'Bitcoin', ty: 'Cripto', cur: 'EUR', fx: 1, sh: 0.25, px: 82000, chg: 0.031, buy: 41000, ctry: null, sec: 'Cripto', lo: 52000, hi: 95000,
     q: { cg: 'bitcoin', y: 'BTC-EUR' }, th: { conv: 3, health: null, sc: {}, sell: [], ev: [], avisos: [] } }),
@@ -51,12 +57,13 @@ const dayPl = positions.reduce((s, p) => s + p.val * p.chg / (1 + p.chg), 0);
 const cash = [{ n: 'Cuenta broker', a: 8200 }, { n: 'Cuenta remunerada', a: 15000 }];
 const cashT = cash.reduce((s, c) => s + c.a, 0);
 const pkg = {
-  schema: 1, app: 'cartera-movil', appVersion: '12.77', generatedAt: new Date(Date.now() - 3 * 3600e3).toISOString(), clone: false,
+  schema: 1, app: 'cartera-movil', appVersion: '13.35', generatedAt: new Date(Date.now() - 3 * 3600e3).toISOString(), clone: false,
   totals: { value, invested, pl: value - invested, dayPl, dayPct: dayPl / (value - dayPl), cash: cashT, grand: value + cashT },
   positions, cash,
   ideas: [
-    { t: 'NVO', n: 'Novo Nordisk', cur: 'USD', px: 58.2, chg: -0.012, trg: 60, dir: 'below', conv: 4, base: 95, q: { y: 'NVO' } },
-    { t: 'RACE', n: 'Ferrari', cur: 'EUR', px: 402, chg: 0.004, trg: 380, dir: 'below', conv: 5, base: 470, q: { y: 'RACE.MI' } },
+    { t: 'NVO', n: 'Novo Nordisk', cur: 'USD', px: 58.2, chg: -0.012, trg: 60, dir: 'below', conv: 4, base: 95, bear: 48, bd: d(900), by: 'rr', q: { y: 'NVO' },
+      st: { l: 'Revisar · fecha vencida', w: 'la fecha de revisión pasó hace 12 días', k: 'r' } },
+    { t: 'RACE', n: 'Ferrari', cur: 'EUR', px: 402, chg: 0.004, trg: 380, dir: 'below', conv: 5, base: 470, bear: 330, bd: d(700), by: 'tir', st: null, q: { y: 'RACE.MI' } },
   ],
   cycle: { phase: 3, lbl: 'Expansión tardía', R: 0.42, next: 4, nextLbl: 'Desaceleración', p: 0.35, week: 47, prov: false,
     fga: { lbl: 'Crecimiento con inflación', watch: true, date: d(-5), stale: false } },
@@ -66,7 +73,7 @@ const pkg = {
 let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const days = []; for (let i = 400; i >= 1; i--) { const t = new Date(); t.setDate(t.getDate() - i); if (t.getDay() % 6) days.push(t.toISOString().slice(0, 10)); }
 let nav = 100, idx = 100, val = value * 0.78, inv = invested * 0.85;
-pkg.schema = 2;
+pkg.schema = 3;   // v1.4: dv en los escenarios, rev, keys y kpis en cada tesis; st, by, bear y bd en cada idea
 pkg.nav = []; pkg.bench = { name: 'Compuesto (auto)', rebalance: 'mensual', partial: false, s: [],
   legs: [{ k: 'ACWI', n: 'MSCI World (acciones grandes)', w: 0.62, y: ['URTH', 'ACWI'] }, { k: 'WSML', n: 'MSCI World Small Cap (pequeñas y medianas)', w: 0.08, y: ['WSML.L'] },
     { k: 'STOXX', n: 'MSCI World Value (fondos value)', w: 0.12, y: ['XDEV.DE', 'IWVL.L'] }, { k: 'BTC', n: 'Altcoins (pata cripto)', w: 0.18, y: null }] };

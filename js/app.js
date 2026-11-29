@@ -6,7 +6,7 @@ import * as V from './views.js';
 import * as Bio from './bio.js';
 import { ago, time, dateTime, setPriv } from './format.js';
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 const UI_KEY = 'cm_ui_v1';
 const QUOTE_EVERY = 5 * 60 * 1000, GIST_RECHECK = 30 * 60 * 1000;
 const $ = (s) => document.querySelector(s);
@@ -118,7 +118,7 @@ function tabs(name) {
   document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === cur));
   const b = $('#tab-badge'), c = S.alerts ? S.alerts.count : 0;
   b.textContent = c; b.hidden = !c;
-  const ib = $('#tab-ideas'), ic = S.M ? S.M.ideas.filter((x) => x.hit).length : 0;
+  const ib = $('#tab-ideas'), ic = S.M ? S.M.ideas.filter((x) => x.hit && !x.blocked).length : 0;
   ib.textContent = ic; ib.hidden = !ic;
 }
 

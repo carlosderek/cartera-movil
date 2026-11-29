@@ -27,6 +27,9 @@ deslizar hacia abajo en lo alto de la pantalla refresca, y la app se puede abrir
 Las gráficas y el índice compuesto necesitan el escritorio v12.78 o posterior (paquete `schema: 2`).
 Con un paquete `schema: 1` esas tarjetas no salen y el resto funciona igual.
 
+La TIR anual, las claves de valoración, los KPI críticos, la revisión del modelo y el estado de las ideas
+necesitan el escritorio v13.35 o posterior (paquete `schema: 3`). Con un paquete anterior esos bloques no salen.
+
 ## Precios
 
 | Qué | Fuente | Notas |
