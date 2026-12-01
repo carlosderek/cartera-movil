@@ -1,7 +1,7 @@
 // views.js — Las pantallas. Cada función devuelve HTML; app.js engancha los eventos por delegación.
 import { eur, signedEur, pct, num, price, cls, date, dateTime, daysUntil, esc, paras, isNum, time, secret } from './format.js';
 import { DEFAULT_PROXY } from './data.js';
-import { DIST, RANGES, distribution, histSeries, vsBench } from './model.js';
+import { DIST, RANGES, distribution, histSeries, vsBench, bookReturn, dividends } from './model.js';
 
 const SCN = [['bear', 'Bajista'], ['conservative', 'Conservador'], ['base', 'Base'], ['bull', 'Alcista']];
 const SCN_SHORT = { bear: 'baj.', conservative: 'cons.', base: 'base', bull: 'alc.' };
@@ -126,6 +126,42 @@ function thesisCard(S) {
     '<p class="foot">Medias ponderadas por valor. Potencial sobre el ' + pct(pw / tot, 0, false) + ' de la cartera que tiene escenario base. Notas del escritorio a fecha de ' + dateTime(S.pkg.generatedAt) + '.</p></section>';
 }
 
+// v1.5: TIR de la cartera frente a tu listón y las posiciones que no lo alcanzan
+function returnCard(S) {
+  const R = bookReturn(S.pkg, S.M);
+  if (!R) return '';
+  const open = S.ui.open.has('below'), list = open ? R.below : R.below.slice(0, 5);
+  const row = (d) => '<a class="row" href="#/pos/' + encodeURIComponent(d.p.id) + '"><div class="row-l"><b>' + esc(d.p.t) + '</b><small>' + pct(d.w, 1, false) + ' de la cartera</small></div>' +
+    '<div class="row-r"><b class="' + (d.irr < 0 ? 'down' : '') + '">' + pct(d.irr, 1) + '</b><small class="muted">anual</small></div>' + chev + '</a>';
+  return '<section class="card"><h2>Rentabilidad esperada</h2><div class="vs">' +
+    '<div><span>TIR del base</span><b class="' + cls(R.irr - R.hurdle) + '">' + pct(R.irr, 1) + '</b></div>' +
+    '<div><span>Tu listón</span><b>' + pct(R.hurdle, 0, false) + '</b></div>' +
+    '<div><span>Por debajo</span><b class="' + (R.below.length ? 'down' : '') + '">' + R.below.length + '</b><small class="muted">' + pct(R.belowW, 0, false) + ' del valor</small></div></div>' +
+    (R.below.length ? '<h3>Por debajo de tu listón · candidatas a rotar</h3>' + list.map(row).join('') +
+      (R.below.length > 5 ? '<button class="fold sub' + (open ? ' open' : '') + '" data-fold="below"><h3>' + (open ? 'Ver menos' : 'Ver las ' + R.below.length) + '</h3>' + chev + '</button>' : '')
+      : '<p class="muted small">Todas las posiciones con escenario base superan tu listón.</p>') +
+    '<p class="foot">TIR anual desde el precio de ahora hasta el escenario base en su fecha, con dividendos; media ponderada por valor sobre el ' + pct(R.cover, 0, false) + ' de la cartera que la tiene' +
+    (R.noIrr.length ? ' (' + R.noIrr.length + ' sin TIR: sin escenario base, sin fecha o a menos de tres meses)' : '') + '. Es el caso base, no el esperado.' +
+    (R.hurdleFromPkg ? '' : ' Listón por defecto: el escritorio aún no lo envía.') + '</p></section>';
+}
+
+// v1.5: dividendos. Renta estimada con el dividendo de cada tesis; cobrados en 12 meses, del escritorio.
+const FREQ = { mensual: 'mensual', trimestral: 'trimestral', semestral: 'semestral', anual: 'anual', extraordinario: 'extraordinario' };
+function divCard(S) {
+  const D = dividends(S.pkg, S.M);
+  if (!D) return '';
+  const open = S.ui.open.has('divs');
+  const when = (n) => (n === 0 ? 'hoy' : n === 1 ? 'mañana' : 'en ' + n + ' días');
+  return '<section class="card"><h2>Dividendos</h2><div class="vs two">' +
+    '<div><span>Renta anual estimada</span><b>' + (D.annual > 0 ? eur(D.annual) : '—') + '</b>' + (isNum(D.yld) ? '<small class="muted">' + pct(D.yld, 1, false) + ' de la cartera</small>' : '') + '</div>' +
+    '<div><span>Cobrado en 12 meses</span><b>' + (D.ttm ? eur(D.ttm.ttm) : '—') + '</b>' + (D.ttm ? '<small class="muted">' + D.ttm.n + ' cobros</small>' : '') + '</div></div>' +
+    (D.next.length ? '<h3>Próximos 60 días</h3>' + D.next.map((x) => '<div class="date-row"><div class="date-d"><b>' + date(x.date) + '</b><small>' + when(x.n) + '</small></div><div><b><a href="#/pos/' + encodeURIComponent(x.d.p.id) + '">' + esc(x.d.p.t) + '</a> · ' + (x.kind === 'pago' ? 'pago' : 'ex-dividendo') + '</b>' +
+      '<p>' + [isNum(x.amt) ? '≈ ' + eur(x.amt) : null, x.kind === 'pago' && x.ex ? 'ex ' + date(x.ex) : x.kind === 'ex' && x.pay ? 'pago ' + date(x.pay) : null, FREQ[x.f] || null].filter(Boolean).join(' · ') + '</p></div></div>').join('') : '') +
+    (D.rows.length ? '<button class="fold sub' + (open ? ' open' : '') + '" data-fold="divs"><h3>Por posición · ' + D.rows.length + '</h3>' + chev + '</button>' +
+      (open ? D.rows.map((r) => '<div class="kv"><span>' + esc(r.d.p.t) + (isNum(r.y) ? ' <small class="muted">' + pct(r.y, 1, false) + '</small>' : '') + '</span><b>' + eur(r.a) + '</b></div>').join('') : '') : '') +
+    '<p class="foot">La renta estimada sale del dividendo que recoge cada tesis (' + D.n + (D.n === 1 ? ' posición' : ' posiciones') + '), al cambio de ahora y sin retenciones; las posiciones sin ese dato no cuentan. Los cobrados son los que tiene registrados el escritorio, ya en euros.</p></section>';
+}
+
 // ---------- Resumen ----------
 function cycleLine(c) {
   if (!c) return '';
@@ -177,7 +213,7 @@ export function summary(S) {
       '<div><span>Liquidez</span><b>' + eur(T.cash) + '</b><small class="muted">' + (T.grand > 0 ? pct(T.cash / T.grand, 1, false) : '') + '</small></div>' +
     '</div></section>' +
     (alerts.count ? '<a class="card alert-link" href="#/avisos"><span class="badge">' + alerts.count + '</span> ' + (alerts.count === 1 ? 'aviso importante' : 'avisos importantes') + chev + '</a>' : '') +
-    histCard(S) + benchCard(S) + thesisCard(S) +
+    histCard(S) + benchCard(S) + thesisCard(S) + returnCard(S) + divCard(S) +
     cycleLine(pkg.cycle) +
     '<section class="card"><h2>Las que más suben</h2>' + (up.length ? up.map(moverRow).join('') : '<p class="empty">' + (noDay ? 'Esperando cotizaciones…' : 'Ninguna sube hoy.') + '</p>') + '</section>' +
     '<section class="card"><h2>Las que más bajan</h2>' + (down.length ? down.map(moverRow).join('') : '<p class="empty">' + (noDay ? 'Esperando cotizaciones…' : 'Ninguna baja hoy.') + '</p>') + '</section>' +
@@ -284,10 +320,22 @@ function scenarios(d) {
     (isNum(d.irr) || isNum(d.irrW) ? '<div class="grid2 irr">' +
       (isNum(d.irr) ? '<div><span>TIR anual al base</span><b class="' + cls(d.irr) + '">' + pct(d.irr, 1) + '</b><small class="muted">hasta ' + date(sc.base.d) + (sc.base.dv > 0 ? ' · con ' + num(sc.base.dv, 2) + ' de dividendos' : '') + '</small></div>' : '') +
       (isNum(d.irrW) ? '<div><span>TIR anual ponderada</span><b class="' + cls(d.irrW) + '">' + pct(d.irrW, 1) + '</b><small class="muted">con las probabilidades de la tesis</small></div>' : '') + '</div>' : '') +
+    (d.zone === 'bear' ? '<div class="aitem high zone"><b>Cotiza por debajo del escenario negativo</b><p>La tesis puede estar rota, o es una oportunidad si los supuestos del negativo siguen en pie. Revísala.</p></div>'
+      : d.zone === 'base' ? '<div class="aitem med zone"><b>Ha alcanzado el escenario base</b><p>Sube el objetivo con razones nuevas o decide si vendes.</p></div>' : '') +
     (isNum(now) ? '' : '<p class="foot">No se puede comparar: falta el cambio a ' + esc(cur) + '.</p>') + '</section>';
 }
 
 // ---------- schema 3: claves de valoración, KPI críticos y revisión del modelo ----------
+// v1.5: el día de resultados, qué mirar: los KPI críticos y su umbral
+const isResults = (k) => /resultados|avance/i.test(String(k || ''));
+function kpiHint(p) {
+  const ks = (p.th && p.th.kpis) || [];
+  if (!ks.length) return '';
+  const sym = { '>=': '≥', '<=': '≤', '==': '=', '>': '>', '<': '<' };
+  const one = (k) => { const th = kpiVal(k.th, k.u); return esc(k.n) + (th == null || !sym[k.op] ? '' : ' ' + sym[k.op] + ' ' + th); };
+  return '<p class="hint">Mira: ' + ks.map(one).join(' · ') + '</p>';
+}
+
 function keysCard(p) {
   const k = (p.th && p.th.keys) || [];
   if (!k.length) return '';
@@ -358,7 +406,7 @@ function datesCard(p) {
   rows.sort((a, b) => (a.d < b.d ? -1 : 1));
   return '<section class="card"><h2>Próximas fechas</h2>' + rows.map((r) =>
     '<div class="date-row"><div class="date-d"><b>' + date(r.d) + '</b><small>' + when(r.d) + '</small></div><div><b>' + esc(r.k) + '</b>' +
-    (r.ok === true ? ' ' + chip('confirmada', 'ok') : r.ok === false ? ' ' + chip('estimada') : '') + (r.t ? '<p>' + esc(r.t) + '</p>' : '') + '</div></div>').join('') + '</section>';
+    (r.ok === true ? ' ' + chip('confirmada', 'ok') : r.ok === false ? ' ' + chip('estimada') : '') + (r.t ? '<p>' + esc(r.t) + '</p>' : '') + (isResults(r.k) && daysUntil(r.d) >= 0 ? kpiHint(p) : '') + '</div></div>').join('') + '</section>';
 }
 
 function textBlock(id, title, body, ui) {
@@ -409,6 +457,8 @@ export function detail(S, id) {
       '<div><span>Precio medio</span><b>' + price(p.buy, cur) + '</b></div>' +
       '<div><span>Invertido</span><b>' + eur(p.inv) + '</b></div>' +
       '<div><span>Moneda</span><b>' + esc(cur || '—') + '</b></div>' +
+      (p.div && (isNum(p.div.a) || isNum(p.div.x)) ? '<div><span>Dividendo</span><b>' + ((v) => num(v, v < 1 ? 3 : 2))(isNum(p.div.a) && p.div.a > 0 ? p.div.a : p.div.x) + ' ' + esc(p.div.cur || '') + '</b><small class="muted">' + [isNum(p.div.a) && p.div.a > 0 ? 'al año' : 'por pago', FREQ[p.div.f] || null].filter(Boolean).join(' · ') + '</small></div>' +
+        '<div><span>Próximo cobro</span><b>' + (p.div.pay ? date(p.div.pay) : p.div.ex ? date(p.div.ex) : '—') + '</b><small class="muted">' + (p.div.pay ? 'pago' + (p.div.ex ? ' · ex ' + date(p.div.ex) : '') : p.div.ex ? 'ex-dividendo' : 'sin fecha') + '</small></div>' : '') +
     '</div>' +
     (isNum(p.lo) && isNum(p.hi) ? '<h3>Rango de 52 semanas</h3>' + rangeBar(Math.min(p.lo, now || p.lo), Math.max(p.hi, now || p.hi), [{ v: p.buy, k: 'buy', l: 'compra' }, { v: now, k: 'now', l: 'hoy' }]) +
       '<div class="rlbl"><span>' + price(p.lo, cur) + '</span><span>' + price(p.hi, cur) + '</span></div>' : '') +
@@ -427,13 +477,18 @@ export function alerts(S) {
   const sec = (title, body) => '<section class="card"><h2>' + title + '</h2>' + body + '</section>';
   let h = '';
   if (A.data.length) h += sec('Estado de los datos', A.data.map((a) => '<div class="aitem ' + a.s + '"><b>' + esc(a.t) + '</b><p>' + esc(a.d) + '</p></div>').join(''));
+  if (A.live.length) h += sec('Con el precio de ahora', A.live.map((x) => {
+    const sc = x.p.th.sc, cur = x.p.th.cur || x.p.cur, ref = x.k === 'bear' ? sc.bear.p : sc.base.p;
+    return '<div class="aitem ' + (x.k === 'bear' ? 'high' : 'med') + '"><b>' + link(x.p) + ' · ' + (x.k === 'bear' ? 'por debajo del escenario negativo' : 'ha alcanzado el escenario base') + '</b><p>' + price(x.d.pxTh, cur) + ' frente a ' + price(ref, cur) + ' (' + pct(x.d.pxTh / ref - 1, 1) + ')' + (x.d.isLive ? '' : ' · precio del escritorio') + '. ' +
+      (x.k === 'bear' ? 'Revisa si la tesis sigue en pie.' : 'Sube el objetivo con razones nuevas o decide si vendes.') + '</p></div>';
+  }).join('') + '<p class="foot">Lo calcula el móvil con la cotización de ahora frente a los escenarios de la tesis.</p>');
   if (A.sell.length) h += sec('Criterios de venta tocados', A.sell.map((x) => '<div class="aitem high"><b>' + link(x.p) + ' · ' + esc(x.s.t) + '</b>' + (x.s.l ? '<div class="tags">' + chip(x.s.l) + '</div>' : '') + '</div>').join(''));
   if (A.thesis.length) h += sec('Avisos de las tesis', A.thesis.map((x) => '<div class="aitem ' + (x.a.s === 'high' ? 'high' : 'med') + '"><b>' + link(x.p) + ' · ' + esc(x.a.t) + '</b>' + (x.a.d ? '<p>' + esc(x.a.d) + '</p>' : '') + '</div>').join(''));
   if (A.review.length) h += sec('Revisión del modelo', A.review.map((x) => '<div class="aitem med"><b>' + link(x.p) + '</b><p>' + esc(x.r.t) + '</p></div>').join('') + '<p class="foot">Avisos de coherencia de la valoración. No cuentan como avisos importantes ni cambian la nota de salud.</p>');
   if (A.ideasBlocked.length) h += sec('Ideas en precio, bloqueadas', A.ideasBlocked.map((x) => '<div class="aitem med"><b>' + esc(x.i.t) + ' · ' + esc(x.i.st.l) + '</b><p>' + price(x.px, x.i.cur) + ', en el disparo de ' + price(x.i.trg, x.i.cur) + '. ' + esc(cap(x.i.st.w)) + '.</p></div>').join(''));
   if (A.ideas.length) h += sec('Ideas en precio de compra', A.ideas.map((x) => '<div class="aitem ok"><b>' + esc(x.i.t) + ' · ' + esc(x.i.n) + '</b><p>' + price(x.px, x.i.cur) + ' ' + (x.i.dir === 'above' ? 'por encima de' : 'por debajo de') + ' ' + price(x.i.trg, x.i.cur) +
     (isNum(x.i.base) && x.px > 0 ? ' · objetivo base ' + price(x.i.base, x.i.cur) + ' (' + pct(x.i.base / x.px - 1, 0) + ')' : '') + (x.isLive ? '' : ' · precio del escritorio') + '</p></div>').join(''));
-  if (A.dates.length) h += sec('Próximos 14 días', A.dates.map((x) => '<div class="date-row"><div class="date-d"><b>' + date(x.d) + '</b><small>' + (x.n === 0 ? 'hoy' : x.n < 0 ? 'vencida' : x.n === 1 ? 'mañana' : 'en ' + x.n + ' días') + '</small></div><div><b>' + link(x.p) + ' · ' + esc(x.k || 'Evento') + '</b>' + (x.ok === false ? ' ' + chip('estimada') : '') + (x.t ? '<p>' + esc(x.t) + '</p>' : '') + '</div></div>').join(''));
+  if (A.dates.length) h += sec('Próximos 14 días', A.dates.map((x) => '<div class="date-row"><div class="date-d"><b>' + date(x.d) + '</b><small>' + (x.n === 0 ? 'hoy' : x.n < 0 ? 'vencida' : x.n === 1 ? 'mañana' : 'en ' + x.n + ' días') + '</small></div><div><b>' + link(x.p) + ' · ' + esc(x.k || 'Evento') + '</b>' + (x.ok === false ? ' ' + chip('estimada') : '') + (x.t ? '<p>' + esc(x.t) + '</p>' : '') + (isResults(x.k) && x.n >= 0 ? kpiHint(x.p) : '') + '</div></div>').join(''));
   if (A.later.length) {
     const open = S.ui.open.has('later');
     h += '<section class="card"><button class="fold' + (open ? ' open' : '') + '" data-fold="later"><h2>Más adelante · ' + A.later.length + ' fechas</h2>' + chev + '</button>' +

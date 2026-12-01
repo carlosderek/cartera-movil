@@ -271,3 +271,9 @@ h2 + .date-row { border-top: 0; }
 .fold.sub h3 { margin: 0; }
 .prow-l small.why { white-space: normal; color: var(--fg3); font-size: 12px; line-height: 1.35; margin-top: 2px; }
 .prow-l small.wrap { white-space: normal; line-height: 1.35; }
+
+/* v1.5: precio frente a los escenarios, qué mirar en resultados */
+.aitem.zone { margin-top: 12px; }
+.vs.two { grid-template-columns: 1fr 1fr; }
+.hint { margin: 4px 0 0; font-size: 12.5px; color: var(--blue); line-height: 1.4; }
+.vs small { display: block; font-size: 11.5px; }

@@ -75,7 +75,10 @@ export function compute(pkg, quotes) {
     let sw = 0, sp = 0;
     ['bear', 'conservative', 'base', 'bull'].forEach((k) => { const s = sc[k]; if (!s || !isNum(s.p)) return; const pr = isNum(s.pr) ? (s.pr > 1 ? s.pr / 100 : s.pr) : null; if (pr > 0) { sw += pr; sp += pr * (s.p + (isNum(s.dv) ? s.dv : 0)); } });
     const irrW = sw > 0.98 && sw < 1.02 && sc.base ? irrOf(sp / sw, 0, sc.base.d, pxTh) : null;
-    return { p, px, cur, chg, today, isLive, pot, irr, irrW, vsBuy, src: isLive ? q.src : 'Escritorio', at: isLive ? q.at : Date.parse(pkg.generatedAt), val, dayPl: dpl, pl, plPct, priceIn, w: 0 };
+    // v1.5: dónde está el precio de ahora frente a los escenarios (en la moneda de la tesis)
+    const bear = sc.bear && isNum(sc.bear.p) ? sc.bear.p : null, baseP = isNum(base) ? base : null;
+    const zone = isNum(pxTh) && pxTh > 0 ? (bear != null && pxTh < bear ? 'bear' : baseP != null && pxTh >= baseP ? 'base' : null) : null;
+    return { p, px, cur, chg, today, isLive, pot, irr, irrW, vsBuy, pxTh, zone, src: isLive ? q.src : 'Escritorio', at: isLive ? q.at : Date.parse(pkg.generatedAt), val, dayPl: dpl, pl, plPct, priceIn, w: 0 };
   });
   pos.forEach((d) => { d.w = value > 0 ? d.val / value : null; });
 
@@ -113,7 +116,7 @@ export function compute(pkg, quotes) {
 
 // ---------- avisos agregados ----------
 export function alertsOf(pkg, M, quotes) {
-  const out = { data: [], sell: [], thesis: [], review: [], ideas: [], ideasBlocked: [], dates: [], later: [] };
+  const out = { data: [], live: [], sell: [], thesis: [], review: [], ideas: [], ideasBlocked: [], dates: [], later: [] };
   if (pkg.clone) out.data.push({ s: 'high', t: 'Datos del clon de pruebas', d: 'Este paquete lo subió el clon de pruebas del escritorio, no la app real.' });
   const age = (Date.now() - Date.parse(pkg.generatedAt)) / 86400000;
   if (age >= 2) out.data.push({ s: age >= 7 ? 'high' : 'med', t: 'Datos del escritorio de hace ' + Math.floor(age) + ' días', d: 'Nota de salud, avisos, escenarios y ciclo valen a esa fecha. Abre la app de escritorio para que suba una copia nueva.' });
@@ -126,6 +129,8 @@ export function alertsOf(pkg, M, quotes) {
 
   M.pos.forEach((d) => {
     const p = d.p, th = p.th || {};
+    // v1.5: avisos que salen del precio de ahora, no del escritorio
+    if (d.zone) out.live.push({ p, d, k: d.zone });
     (th.sell || []).forEach((s) => { if (s.x) out.sell.push({ p, s }); });
     (th.avisos || []).forEach((a) => out.thesis.push({ p, a }));
     (th.rev || []).forEach((r) => { if (r.l === 'w') out.review.push({ p, r }); });   // solo los de atención; los informativos, en la ficha
@@ -140,18 +145,20 @@ export function alertsOf(pkg, M, quotes) {
   out.later.sort((a, b) => a.n - b.n);
   out.ideas = M.ideas.filter((x) => x.hit && !x.blocked);
   out.ideasBlocked = M.ideas.filter((x) => x.hit && x.blocked);
-  out.count = out.sell.length + out.thesis.filter((x) => x.a.s === 'high').length + out.ideas.length + out.data.filter((x) => x.s === 'high').length;
+  // Bajo el negativo es una decisión (tesis rota u oportunidad): cuenta como importante. Alcanzar el base, no.
+  out.live.sort((a, b) => (a.k === b.k ? (b.d.w || 0) - (a.d.w || 0) : a.k === 'bear' ? -1 : 1));
+  out.count = out.live.filter((x) => x.k === 'bear').length + out.sell.length + out.thesis.filter((x) => x.a.s === 'high').length + out.ideas.length + out.data.filter((x) => x.s === 'high').length;
   return out;
 }
 
 // ---------- distribución ----------
-export const DIST = { ty: 'Tipo', sec: 'Sector', ctry: 'País', cur: 'Moneda' };
+export const DIST = { ty: 'Tipo', strat: 'Estrategia', sec: 'Sector', ctry: 'País', cur: 'Moneda' };
 export function distribution(M, by) {
   const g = {};
   M.pos.forEach((d) => {
     let k = by === 'cur' ? (SUB[d.p.cur] ? SUB[d.p.cur][0] : d.p.cur) : d.p[by];
     if (by === 'cur' && d.p.ty === 'Cripto') k = 'Cripto';
-    k = k || 'Sin dato';
+    k = k || (by === 'strat' ? 'Sin clasificar' : 'Sin dato');
     g[k] = (g[k] || 0) + d.val;
   });
   const tot = M.totals.value || 1;
@@ -193,3 +200,43 @@ export function vsBench(pkg, r) {
   const L = pts[pts.length - 1];
   return { pts, port: L.a / 100 - 1, bench: L.b / 100 - 1 };
 }
+
+// ---------- v1.5: rentabilidad esperada de la cartera ----------
+// TIR del caso base de cada posición (con el precio de ahora), media ponderada por valor; y las que quedan por
+// debajo de tu listón (el del escritorio; 12 % si el paquete no lo trae).
+export function bookReturn(pkg, M) {
+  const h = pkg.hurdle && isNum(pkg.hurdle.h) ? pkg.hurdle.h : 0.12;
+  const withIrr = M.pos.filter((d) => isNum(d.irr) && d.val > 0);
+  const vw = withIrr.reduce((s, d) => s + d.val, 0);
+  if (!vw) return null;
+  const irr = withIrr.reduce((s, d) => s + d.val * d.irr, 0) / vw;
+  const below = withIrr.filter((d) => d.irr < h).sort((a, b) => a.irr - b.irr);
+  const noIrr = M.pos.filter((d) => !isNum(d.irr) && d.val > 0);
+  return { irr, hurdle: h, market: pkg.hurdle && isNum(pkg.hurdle.m) ? pkg.hurdle.m : null, hurdleFromPkg: !!(pkg.hurdle && isNum(pkg.hurdle.h)),
+    cover: M.totals.value > 0 ? vw / M.totals.value : null, below, belowW: M.totals.value > 0 ? below.reduce((s, d) => s + d.val, 0) / M.totals.value : null, noIrr };
+}
+
+// ---------- v1.5: dividendos ----------
+// Renta anual estimada con el dividendo de cada tesis (en EUR al cambio de ahora) y próximos cobros.
+export function dividends(pkg, M, days = 60) {
+  const rows = [], next = [];
+  let annual = 0;
+  M.pos.forEach((d) => {
+    const v = d.p.div;
+    if (!v || !(d.p.sh > 0)) return;
+    const r = M.rate(v.cur || d.p.cur);
+    if (r == null) return;
+    const a = isNum(v.a) ? d.p.sh * v.a * r : 0;
+    annual += a;
+    if (a > 0) rows.push({ d, a, y: d.val > 0 ? a / d.val : null });
+    const when = v.pay && daysUntil(v.pay) >= 0 ? v.pay : v.ex && daysUntil(v.ex) >= 0 ? v.ex : null;
+    const n = daysUntil(when);
+    if (when && n != null && n <= days) next.push({ d, date: when, n, kind: when === v.pay ? 'pago' : 'ex', ex: v.ex, pay: v.pay, amt: isNum(v.x) ? d.p.sh * v.x * r : null, f: v.f });
+  });
+  rows.sort((a, b) => b.a - a.a);
+  next.sort((a, b) => a.n - b.n);
+  const ttm = pkg.divs && isNum(pkg.divs.ttm) ? pkg.divs : null;
+  if (!annual && !next.length && !ttm) return null;
+  return { annual, yld: M.totals.value > 0 && annual > 0 ? annual / M.totals.value : null, rows, next, ttm, n: rows.length };
+}
+

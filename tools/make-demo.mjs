@@ -12,11 +12,11 @@ function pos(o) {
   const val = o.sh * o.px * o.fx, inv = o.sh * o.buy * o.fx;
   return { id: o.id, t: o.t, n: o.n, ty: o.ty || 'Acción', cur: o.cur, fx: o.fx, sh: o.sh, px: o.px, chg: o.chg, buy: o.buy,
     inv: Math.round(inv * 100) / 100, val: Math.round(val * 100) / 100, pl: Math.round((val - inv) * 100) / 100, plPct: (val - inv) / inv, w: null,
-    ctry: o.ctry, sec: o.sec, lo: o.lo, hi: o.hi, strat: o.strat || null, q: o.q, th: o.th || { avisos: [], sell: [], ev: [], sc: {} } };
+    ctry: o.ctry, sec: o.sec, lo: o.lo, hi: o.hi, strat: o.strat || null, q: o.q, div: o.div || null, th: o.th || { avisos: [], sell: [], ev: [], sc: {} } };
 }
 const positions = [
   pos({ id: 'p1', t: 'MSFT', n: 'Microsoft Corp.', cur: 'USD', fx: 0.92, sh: 30, px: 452.1, chg: 0.0081, buy: 310, ctry: 'EE. UU.', sec: 'Software', lo: 385, hi: 468, strat: 'Compounder',
-    q: { y: 'MSFT', ex: 'NASDAQ', isin: 'US5949181045' },
+    q: { y: 'MSFT', ex: 'NASDAQ', isin: 'US5949181045' }, div: { a: 3.32, x: 0.83, cur: 'USD', f: 'trimestral', ex: d(16), pay: d(44) },
     th: { conv: 5, health: 82, verdict: 'Tesis intacta', status: 'Vigente', cur: 'USD',
       sc: { bear: { p: 340, pr: 0.15, d: d(365) }, conservative: { p: 430, pr: 0.25, d: d(365) }, base: { p: 540, pr: 0.45, d: d(365), dv: 3.4 }, bull: { p: 650, pr: 0.15, d: d(540), dv: 5.2 } },
       text: 'Ejemplo inventado. Franquicia de software empresarial con nube creciendo a doble dígito.\n\nLa IA amplía el gasto por cliente.', cat: 'Resultados del trimestre; adopción de Copilot.', risks: 'Capex en centros de datos más alto de lo previsto.',
@@ -36,11 +36,11 @@ const positions = [
       kpis: [{ n: 'Pedidos netos trimestrales', op: '>=', th: 3000, v: 2630, u: 'M', per: '3T', ok: 'no_cumple' }, { n: 'Margen bruto', op: '>=', th: 51, v: 51.6, u: '%', per: '3T', ok: 'cumple' }],
       rev: [{ l: 'w', c: 'rerating_nocat', t: 'El 62 % de la subida del base viene de que el mercado pague un múltiplo mayor, y no hay un catalizador con fecha que lo explique.' }, { l: 'i', c: 'guide_silent', t: 'Hay resultados posteriores al último dato de guía y no consta si la empresa la reafirmó.' }], revN: 2 } }),
   pos({ id: 'p3', t: 'ITX', n: 'Industria de Diseño Textil', cur: 'EUR', fx: 1, sh: 220, px: 51.3, chg: 0.0123, buy: 38.5, ctry: 'España', sec: 'Distribución', lo: 41.2, hi: 55.6,
-    q: { y: 'ITX.MC', ex: 'BME', isin: 'ES0148396007' },
+    q: { y: 'ITX.MC', ex: 'BME', isin: 'ES0148396007' }, div: { a: 1.68, x: 0.84, cur: 'EUR', f: 'semestral', ex: null, pay: d(33) },
     th: { conv: 4, health: 74, verdict: 'Tesis intacta', status: 'Vigente', cur: 'EUR', sc: { conservative: { p: 48, pr: 0.3, d: d(730), dv: 3.4 }, base: { p: 60, pr: 0.5, d: d(730), dv: 3.6 }, bull: { p: 70, pr: 0.2, d: d(730), dv: 3.8 } },
       text: 'Ejemplo inventado.', sell: [], ev: [{ d: d(12), k: 'Resultados', t: '9M', ok: true }], nextE: d(12), avisos: [] } }),
   pos({ id: 'p4', t: 'BP', n: 'BP plc', cur: 'GBX', fx: 0.0119, sh: 1500, px: 412.5, chg: -0.0087, buy: 455, ctry: 'Reino Unido', sec: 'Petróleo y gas', lo: 380, hi: 520, strat: 'Valor profundo',
-    q: { y: 'BP.L', ex: 'LSE', isin: 'GB0007980591' },
+    q: { y: 'BP.L', ex: 'LSE', isin: 'GB0007980591' }, div: { a: 25.6, x: 6.4, cur: 'GBX', f: 'trimestral', ex: d(5), pay: d(26) },
     th: { conv: 2, health: 35, verdict: 'Tesis debilitada', status: 'En revisión', cur: 'GBX', sc: { bear: { p: 330, pr: 0.35, d: d(900), dv: 60 }, base: { p: 480, pr: 0.5, d: d(900), dv: 64 }, bull: { p: 560, pr: 0.15, d: d(900), dv: 68 } },
       keys: ['Precio normalizado de tu tabla: 72 (conservador 69 · optimista 77). Esta tesis usa 75 (+4 %).', 'La cotización descuenta brent a 66 US$/bbl (−8 % frente al normalizado, −5 % frente al contado).'],
       kpis: [{ n: 'Deuda neta', op: '<=', th: 22, v: 26.1, u: 'MM', per: '3T', ok: 'no_cumple' }],
@@ -57,7 +57,7 @@ const dayPl = positions.reduce((s, p) => s + p.val * p.chg / (1 + p.chg), 0);
 const cash = [{ n: 'Cuenta broker', a: 8200 }, { n: 'Cuenta remunerada', a: 15000 }];
 const cashT = cash.reduce((s, c) => s + c.a, 0);
 const pkg = {
-  schema: 1, app: 'cartera-movil', appVersion: '13.35', generatedAt: new Date(Date.now() - 3 * 3600e3).toISOString(), clone: false,
+  schema: 1, app: 'cartera-movil', appVersion: '13.70', generatedAt: new Date(Date.now() - 3 * 3600e3).toISOString(), clone: false,
   totals: { value, invested, pl: value - invested, dayPl, dayPct: dayPl / (value - dayPl), cash: cashT, grand: value + cashT },
   positions, cash,
   ideas: [
@@ -73,7 +73,9 @@ const pkg = {
 let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const days = []; for (let i = 400; i >= 1; i--) { const t = new Date(); t.setDate(t.getDate() - i); if (t.getDay() % 6) days.push(t.toISOString().slice(0, 10)); }
 let nav = 100, idx = 100, val = value * 0.78, inv = invested * 0.85;
-pkg.schema = 3;   // v1.4: dv en los escenarios, rev, keys y kpis en cada tesis; st, by, bear y bd en cada idea
+pkg.schema = 3;
+pkg.hurdle = { h: 0.12, m: 0.08 };   // v1.5
+pkg.divs = { ttm: 1842.6, n: 14, last: d(-9) };   // v1.4: dv en los escenarios, rev, keys y kpis en cada tesis; st, by, bear y bd en cada idea
 pkg.nav = []; pkg.bench = { name: 'Compuesto (auto)', rebalance: 'mensual', partial: false, s: [],
   legs: [{ k: 'ACWI', n: 'MSCI World (acciones grandes)', w: 0.62, y: ['URTH', 'ACWI'] }, { k: 'WSML', n: 'MSCI World Small Cap (pequeñas y medianas)', w: 0.08, y: ['WSML.L'] },
     { k: 'STOXX', n: 'MSCI World Value (fondos value)', w: 0.12, y: ['XDEV.DE', 'IWVL.L'] }, { k: 'BTC', n: 'Altcoins (pata cripto)', w: 0.18, y: null }] };

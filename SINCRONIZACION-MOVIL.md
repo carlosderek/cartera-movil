@@ -133,6 +133,23 @@ ideas[]: {
 - **`st`** no trae los estados que solo dependen del precio (comprar, cerca, lejos): esos los decide el móvil con su cotización.
   Una idea con `st` no cuenta como «en precio de compra» aunque toque el disparo.
 
+### Añadido en el escritorio v13.70 (móvil 1.5), sin cambiar de `schema`
+
+```
+hurdle: { h (tu listón, fracción: 0.12), m (rentabilidad de mercado, fracción) } | null,
+divs:   { ttm (dividendos cobrados en 12 meses, EUR), n (cobros), last (fecha del último) } | null,
+positions[].div: { a (dividendo anual por acción, recurrente), x (importe de cada pago), cur, f (frecuencia),
+                   ex (próxima fecha ex-dividendo), pay (próxima fecha de pago) } | null
+```
+
+- `div` sale del dividendo de la tesis. Si una tesis da el anual donde debería ir el de cada pago (un REIT que paga
+  0,03 al mes y escribe 0,36), el escritorio lo detecta (la rentabilidad saldría por encima del 20 %) y lo corrige.
+  Un dividendo `extraordinario` no cuenta en `a`.
+- El móvil 1.4 ignora estos campos.
+- El móvil calcula con ellos la TIR de la cartera frente al listón (media ponderada por valor de la TIR del base) y la
+  renta anual estimada (`sh × a × cambio de ahora`), y avisa por su cuenta cuando el precio de ahora cae por debajo del
+  escenario negativo o alcanza el base.
+
 ## Qué calcula el móvil y qué no
 
 - **Calcula** con los precios que descarga: valor de cada posición (`sh × precio × tipo de cambio`),
