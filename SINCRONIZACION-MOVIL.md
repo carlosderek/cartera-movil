@@ -150,6 +150,31 @@ positions[].div: { a (dividendo anual por acción, recurrente), x (importe de ca
   renta anual estimada (`sh × a × cambio de ahora`), y avisa por su cuenta cuando el precio de ahora cae por debajo del
   escenario negativo o alcanza el base.
 
+### Añadido en el escritorio v14.09 (móvil 1.6), sin cambiar de `schema`
+
+```
+positions[].th.head:  titular de la tesis (el suyo o su primera frase), ≤ 170 caracteres
+positions[].th.headOwn: true si la tesis trae titular propio
+positions[].th.must:  [≤ 4 textos] qué tiene que pasar (riskVerdict.conditions, o la sección, o los catalizadores de re-rating)
+positions[].th.lv:    { v ('✅' | '➖' | '⚠️' | '❌'), d (fecha), t (nota ≤ 300) } | null   — último veredicto
+positions[].th.kpis[].h: [[periodo, valor, veredicto]] los seis últimos datos del KPI
+positions[].th.val:   { px (precio del escritorio), t: [≤ 3 textos de ValKit], mo: motores | null } | null
+  mo: { px, P1 (precio del base), tot (recorrido, fracción), parts: [[etiqueta, puntos en fracción]], dv (dividendos/precio),
+        ms (parte del recorrido que pone el múltiplo), m0, m1 (múltiplo de hoy y del base), what, sChg, mg0, mg1 }
+positions[].tax:      { lb (última compra de los dos últimos meses), free (lb + 2 meses) } | null
+ideas[].run:          { ytd, m1 (fracciones), ran (pasa del 50 % en el año o del 20 % en el mes), on } — solo si el escritorio ya lo midió
+ideas[].org:          origen de la idea ('fuente · autor · postura')
+ideas[].gate:         [contestadas, 5, en rojo]   — filtro de entrada
+tax: { y, val (resultado computable de acciones y fondos, EUR), cr (cripto) | null, gain, loss, def (pérdidas diferidas por la regla
+       de los dos meses), div (dividendos cobrados en el año), n (ventas), inc (incompletas), fx (con cambio provisional),
+       top: [{ t, d, v, df }] (ventas que más pesan, agrupadas por valor y día), pend: [{ t, a }] (diferidas pendientes) } | null
+```
+
+- `val` se calcula con el precio de la subida: con otro precio cambian las cifras, no la lógica. El móvil no lo recalcula.
+- `tax` sale del informe fiscal del escritorio (FIFO, euros al cambio de cada día). El móvil añade las pérdidas latentes de las
+  posiciones abiertas con el precio de ahora y tu precio medio (no FIFO), y avisa con `tax.free` de la regla de los dos meses.
+- El móvil 1.5 ignora estos campos.
+
 ## Qué calcula el móvil y qué no
 
 - **Calcula** con los precios que descarga: valor de cada posición (`sh × precio × tipo de cambio`),

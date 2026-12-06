@@ -57,7 +57,7 @@ const dayPl = positions.reduce((s, p) => s + p.val * p.chg / (1 + p.chg), 0);
 const cash = [{ n: 'Cuenta broker', a: 8200 }, { n: 'Cuenta remunerada', a: 15000 }];
 const cashT = cash.reduce((s, c) => s + c.a, 0);
 const pkg = {
-  schema: 1, app: 'cartera-movil', appVersion: '13.70', generatedAt: new Date(Date.now() - 3 * 3600e3).toISOString(), clone: false,
+  schema: 1, app: 'cartera-movil', appVersion: '14.09', generatedAt: new Date(Date.now() - 3 * 3600e3).toISOString(), clone: false,
   totals: { value, invested, pl: value - invested, dayPl, dayPct: dayPl / (value - dayPl), cash: cashT, grand: value + cashT },
   positions, cash,
   ideas: [
@@ -75,7 +75,30 @@ const days = []; for (let i = 400; i >= 1; i--) { const t = new Date(); t.setDat
 let nav = 100, idx = 100, val = value * 0.78, inv = invested * 0.85;
 pkg.schema = 3;
 pkg.hurdle = { h: 0.12, m: 0.08 };   // v1.5
-pkg.divs = { ttm: 1842.6, n: 14, last: d(-9) };   // v1.4: dv en los escenarios, rev, keys y kpis en cada tesis; st, by, bear y bd en cada idea
+pkg.divs = { ttm: 1842.6, n: 14, last: d(-9) };
+// v1.6 (escritorio v14.09): la tesis en breve, valoración, KPI con historial, fiscal, ideas con lo corrido y el origen
+{
+  const P = (t) => pkg.positions.find((x) => x.t === t);
+  Object.assign(P('MSFT').th, { head: 'Ejemplo inventado: la nube y la IA sostienen un crecimiento de doble dígito con márgenes altos', headOwn: true,
+    must: ['Azure crece por encima del 20 % los próximos cuatro trimestres', 'El margen operativo se mantiene por encima del 40 % pese al capex', 'Copilot llega al 10 % de los puestos de Office antes de 2028'],
+    lv: { v: '✅', d: d(-6), t: 'Resultados del primer trimestre fiscal por encima de la guía: Azure +31 % y margen operativo del 44,6 %. Nada que cambie el base.' },
+    val: { px: 452.1, t: ['Qué descuenta el precio (cálculo de la app): capitalización 3.360.000 M + deuda neta −60.000 M = valor de empresa 3.300.000 M. Son 23,4 veces el EBITDA de hoy y 18,6 veces el del base de 2027; la tesis valora a 22 veces. Al múltiplo de la tesis, el precio da por bueno un EBITDA entre el de hoy y el del base, así que paga una parte de la mejora que proyecta la tesis.'],
+      mo: { px: 452.1, P1: 540, tot: 0.1944, parts: [['Ventas', 0.21], ['Márgenes', 0.04], ['Múltiplo', -0.07], ['Caja neta', 0.02]], dv: 0.0075, ms: null, m0: 23.4, m1: 22, what: 'EBITDA', sChg: 0.24, mg0: 52.1, mg1: 53.8 } } });
+  P('MSFT').th.kpis[0].h = [['3T 25', 27, 'cumple'], ['4T 25', 29, 'cumple'], ['1T 26', 33, 'cumple'], ['2T 26', 28, 'cumple'], ['1T 27', 31, 'cumple']];
+  P('MSFT').th.kpis[1].h = [['3T 25', 41.2, 'cumple'], ['4T 25', 39.6, 'no_cumple'], ['1T 26', 42.8, 'cumple'], ['1T 27', 44.6, 'cumple']];
+  Object.assign(P('ASML').th, { head: 'Monopolio de la litografía EUV con un ciclo de pedidos que tarda en girar', headOwn: false,
+    must: ['Pedidos netos por encima de 3.000 M al trimestre', 'China por debajo del 25 % de las ventas sin hundir el margen'],
+    lv: { v: '⚠️', d: d(-40), t: 'Pedidos del tercer trimestre por debajo del umbral por segundo trimestre. La tesis sigue en pie, pero el base se aleja un año.' },
+    val: { px: 668.4, t: ['Qué descuenta el precio (cálculo de la app): valor de empresa 258.000 M, 27 veces el EBIT de hoy y 19 veces el del base; la tesis valora a 25 veces. El precio da por bueno un EBIT por encima del de hoy: paga una parte de la recuperación.'],
+      mo: { px: 668.4, P1: 900, tot: 0.3465, parts: [['EBIT', 0.12], ['Múltiplo', 0.21], ['Caja neta', 0.017]], dv: 0.011, ms: 0.61, m0: 27, m1: 25, what: 'EBIT', sChg: null, mg0: null, mg1: null } } });
+  P('ASML').th.kpis[0].h = [['3T 25', 2600, 'no_cumple'], ['4T 25', 7100, 'cumple'], ['1T 26', 3900, 'cumple'], ['2T 26', 2900, 'no_cumple'], ['3T 26', 2630, 'no_cumple']];
+  P('ASML').tax = { lb: d(-20), free: d(41) };
+  pkg.tax = { y: String(new Date().getFullYear()), val: -1240.5, cr: 310.2, gain: 2150.4, loss: -3080.7, def: 185.3, div: 1610.4, n: 12, inc: 1, fx: 0,
+    top: [{ t: 'PYPL', d: d(-30), v: -1610.2, df: null }, { t: 'BTC', d: d(-90), v: 310.2, df: null }, { t: 'INTC', d: d(-50), v: -420.8, df: 185.3 }],
+    pend: [{ t: 'INTC', a: 185.3 }] };
+  pkg.ideas[0].run = { ytd: -0.38, m1: 0.04, ran: false, on: d(-1) }; pkg.ideas[0].org = 'Carta trimestral · Gestor X · aumenta'; pkg.ideas[0].gate = [3, 5, 0];
+  pkg.ideas[1].run = { ytd: 0.12, m1: 0.23, ran: true, on: d(-1) }; pkg.ideas[1].org = 'Idea propia'; pkg.ideas[1].gate = [2, 5, 1];
+}   // v1.4: dv en los escenarios, rev, keys y kpis en cada tesis; st, by, bear y bd en cada idea
 pkg.nav = []; pkg.bench = { name: 'Compuesto (auto)', rebalance: 'mensual', partial: false, s: [],
   legs: [{ k: 'ACWI', n: 'MSCI World (acciones grandes)', w: 0.62, y: ['URTH', 'ACWI'] }, { k: 'WSML', n: 'MSCI World Small Cap (pequeñas y medianas)', w: 0.08, y: ['WSML.L'] },
     { k: 'STOXX', n: 'MSCI World Value (fondos value)', w: 0.12, y: ['XDEV.DE', 'IWVL.L'] }, { k: 'BTC', n: 'Altcoins (pata cripto)', w: 0.18, y: null }] };

@@ -30,6 +30,7 @@ Con un paquete `schema: 1` esas tarjetas no salen y el resto funciona igual.
 La TIR anual, las claves de valoración, los KPI críticos, la revisión del modelo y el estado de las ideas
 necesitan el escritorio v13.35 o posterior (paquete `schema: 3`). Con un paquete anterior esos bloques no salen.
 La rentabilidad esperada frente a tu listón y los dividendos necesitan el escritorio v13.70 o posterior.
+La tesis en breve, el historial de los KPI, el recorrido hasta el base, el bloque fiscal y lo corrido de las ideas necesitan el escritorio v14.09 o posterior.
 
 ## Precios
 

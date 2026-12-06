@@ -6,7 +6,7 @@ import * as V from './views.js';
 import * as Bio from './bio.js';
 import { ago, time, dateTime, setPriv } from './format.js';
 
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0';
 const UI_KEY = 'cm_ui_v1';
 const QUOTE_EVERY = 5 * 60 * 1000, GIST_RECHECK = 30 * 60 * 1000;
 const $ = (s) => document.querySelector(s);

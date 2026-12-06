@@ -162,6 +162,31 @@ function divCard(S) {
     '<p class="foot">La renta estimada sale del dividendo que recoge cada tesis (' + D.n + (D.n === 1 ? ' posición' : ' posiciones') + '), al cambio de ahora y sin retenciones; las posiciones sin ese dato no cuentan. Los cobrados son los que tiene registrados el escritorio, ya en euros.</p></section>';
 }
 
+// v1.6: fiscal del año (del escritorio, FIFO y regla de los dos meses) y pérdidas latentes con el precio de ahora
+function taxCard(S) {
+  const X = S.pkg.tax;
+  const losers = S.M.pos.filter((d) => isNum(d.pl) && d.pl < -0.5 && d.p.ty !== 'Fondo').sort((a, b) => a.pl - b.pl);
+  if (!X && !losers.length) return '';
+  const open = S.ui.open.has('tax'), openS = S.ui.open.has('taxs'), lat = losers.reduce((s, d) => s + d.pl, 0);
+  const net = X ? (X.val || 0) + (X.cr || 0) : null;
+  const blocked = (d) => d.p.tax && d.p.tax.free && daysUntil(d.p.tax.free) > 0;
+  const row = (d) => '<a class="row" href="#/pos/' + encodeURIComponent(d.p.id) + '"><div class="row-l"><b>' + esc(d.p.t) + '</b><small' + (blocked(d) ? ' class="warn-t"' : '') + '>' +
+    (blocked(d) ? 'compra del ' + date(d.p.tax.lb) + ': la pérdida se difiere si vendes antes del ' + date(d.p.tax.free) : pct(d.plPct, 1) + ' sobre tu precio medio') + '</small></div>' +
+    '<div class="row-r"><b class="down">' + signedEur(d.pl) + '</b></div>' + chev + '</a>';
+  return '<section class="card"><h2>Fiscal ' + esc(X ? X.y : String(new Date().getFullYear())) + '</h2>' +
+    (X ? '<div class="vs">' +
+      '<div><span>Resultado computable</span><b class="' + cls(net) + '">' + signedEur(net) + '</b><small class="muted">' + X.n + (X.n === 1 ? ' venta' : ' ventas') + (X.cr != null ? ' · cripto ' + signedEur(X.cr) : '') + '</small></div>' +
+      '<div><span>Dividendos cobrados</span><b>' + eur(X.div) + '</b><small class="muted">en el año, netos</small></div>' +
+      '<div><span>Pérdidas diferidas</span><b class="' + (X.def > 0 ? 'down' : '') + '">' + (X.def > 0 ? eur(X.def) : '—') + '</b><small class="muted">regla de dos meses</small></div></div>' : '') +
+    (losers.length ? '<h3>En pérdida con el precio de ahora · ' + signedEur(lat) + '</h3>' + (open ? losers : losers.slice(0, 5)).map(row).join('') +
+      (losers.length > 5 ? '<button class="fold sub' + (open ? ' open' : '') + '" data-fold="tax"><h3>' + (open ? 'Ver menos' : 'Ver las ' + losers.length) + '</h3>' + chev + '</button>' : '') : '') +
+    (X && X.top && X.top.length ? '<button class="fold sub' + (openS ? ' open' : '') + '" data-fold="taxs"><h3>Ventas del año que más pesan</h3>' + chev + '</button>' +
+      (openS ? X.top.map((l) => '<div class="kv"><span>' + esc(l.t) + ' <small class="muted">' + date(l.d) + (l.df ? ' · ' + eur(l.df) + ' diferidos' : '') + '</small></span><b class="' + cls(l.v) + '">' + signedEur(l.v) + '</b></div>').join('') : '') : '') +
+    (X && X.pend && X.pend.length ? '<p class="hint">Pérdidas diferidas que entrarán cuando vendas: ' + X.pend.map((x) => esc(x.t) + ' ' + eur(x.a)).join(' · ') + '</p>' : '') +
+    '<p class="foot">' + (X ? 'Cálculo del escritorio: FIFO, euros al cambio de cada día y regla de los dos meses' + (X.inc ? '; ' + X.inc + (X.inc === 1 ? ' venta incompleta no cuenta' : ' ventas incompletas no cuentan') : '') + (X.fx ? '; ' + X.fx + ' con cambio provisional' : '') + '. ' : '') +
+    'Las pérdidas latentes son con tu precio medio, no FIFO, y antes de comisiones. Una pérdida no computa si compraste los mismos títulos en los dos meses anteriores o los recompras en los dos siguientes. Orientativo: el dato bueno es el del bróker.</p></section>';
+}
+
 // ---------- Resumen ----------
 function cycleLine(c) {
   if (!c) return '';
@@ -213,7 +238,7 @@ export function summary(S) {
       '<div><span>Liquidez</span><b>' + eur(T.cash) + '</b><small class="muted">' + (T.grand > 0 ? pct(T.cash / T.grand, 1, false) : '') + '</small></div>' +
     '</div></section>' +
     (alerts.count ? '<a class="card alert-link" href="#/avisos"><span class="badge">' + alerts.count + '</span> ' + (alerts.count === 1 ? 'aviso importante' : 'avisos importantes') + chev + '</a>' : '') +
-    histCard(S) + benchCard(S) + thesisCard(S) + returnCard(S) + divCard(S) +
+    histCard(S) + benchCard(S) + thesisCard(S) + returnCard(S) + divCard(S) + taxCard(S) +
     cycleLine(pkg.cycle) +
     '<section class="card"><h2>Las que más suben</h2>' + (up.length ? up.map(moverRow).join('') : '<p class="empty">' + (noDay ? 'Esperando cotizaciones…' : 'Ninguna sube hoy.') + '</p>') + '</section>' +
     '<section class="card"><h2>Las que más bajan</h2>' + (down.length ? down.map(moverRow).join('') : '<p class="empty">' + (noDay ? 'Esperando cotizaciones…' : 'Ninguna baja hoy.') + '</p>') + '</section>' +
@@ -268,6 +293,14 @@ export function positions(S) {
 }
 
 // ---------- Ideas ----------
+// v1.6: lo corrido (año y último mes, regla de la sesión 8), el origen y el filtro de entrada de cinco preguntas
+function ideaMeta(i) {
+  const r = i.run, bits = [];
+  if (r && (isNum(r.ytd) || isNum(r.m1))) bits.push('<span class="' + (r.ran ? 'warn-t' : '') + '">' + (r.ran ? 'Ha corrido: ' : '') + [isNum(r.ytd) ? pct(r.ytd, 0) + ' en el año' : null, isNum(r.m1) ? pct(r.m1, 0) + ' en un mes' : null].filter(Boolean).join(' · ') + '</span>');
+  if (Array.isArray(i.gate) && i.gate[1]) bits.push('<span class="' + (i.gate[2] ? 'warn-t' : '') + '">filtro ' + i.gate[0] + '/' + i.gate[1] + '</span>');
+  if (i.org) bits.push('origen: ' + esc(i.org));
+  return bits.length ? '<small class="muted wrap">' + bits.join(' · ') + '</small>' : '';
+}
 export function ideas(S) {
   // Arriba, las que están en precio y se pueden comprar; una idea bloqueada por el escritorio no salta al principio.
   const key = (x) => (x.hit && !x.blocked ? -1 : isNum(x.dist) ? Math.abs(x.dist) : 9);
@@ -282,6 +315,7 @@ export function ideas(S) {
       : x.hit ? '<span class="chip ok">en precio</span>' : isNum(x.dist) ? 'a ' + pct(Math.abs(x.dist), 1, false) + ' del disparo' : '—';
     return '<div class="prow idea' + (x.hit && !x.blocked ? ' hit' : '') + '"><div class="prow-l"><b>' + esc(i.t) + (x.isLive ? '' : ' <i class="stale" title="Precio del escritorio">•</i>') + conv + '</b><small>' + esc(i.n) + '</small>' +
       '<small class="muted wrap">' + trg + (isNum(i.base) ? ' · base ' + price(i.base, i.cur) : '') + (isNum(i.bear) ? ' · negativo ' + price(i.bear, i.cur) : '') + '</small>' +
+      ideaMeta(i) +
       (st && st.w ? '<small class="why">' + esc(cap(st.w)) + (x.hit ? ' · cotiza en el disparo' : '') + '</small>' : '') + '</div>' +
       '<div class="prow-r"><b>' + price(x.px, i.cur) + '</b><span class="' + cls(x.chg) + '">' + (isNum(x.chg) ? pct(x.chg) : '—') + '</span>' +
       '<small>' + state + '</small>' +
@@ -336,6 +370,58 @@ function kpiHint(p) {
   return '<p class="hint">Mira: ' + ks.map(one).join(' · ') + '</p>';
 }
 
+// ---------- v1.6: la tesis en breve, valoración y KPI con historial ----------
+const LV = { '✅': ['va bien', 'ok'], '➖': ['sin cambios', ''], '⚠️': ['a vigilar', 'warn'], '❌': ['rota', 'bad'] };
+function sumCard(p) {
+  const th = p.th || {}, must = th.must || [], lv = th.lv;
+  if (!th.head && !must.length && !lv) return '';
+  const v = lv ? LV[lv.v] || [lv.v, ''] : null;
+  return '<section class="card sum"><h2>La tesis en breve</h2>' +
+    (th.head ? '<p class="head">' + esc(th.head) + '</p>' : '') +
+    (must.length ? '<h3>Qué tiene que pasar</h3><ul class="must">' + must.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
+    (lv ? '<div class="lv"><div class="lv-h">' + chip('Último veredicto: ' + v[0], v[1]) + (lv.d ? ' <small class="muted">' + date(lv.d) + ' · ' + ago(lv.d) + '</small>' : '') + '</div><p>' + esc(lv.t) + '</p></div>' : '') +
+    '</section>';
+}
+const ago = (s) => { const n = -daysUntil(s); return n == null || isNaN(n) ? '' : n <= 0 ? 'hoy' : n === 1 ? 'ayer' : n < 60 ? 'hace ' + n + ' días' : 'hace ' + Math.round(n / 30.4) + ' meses'; };
+
+function valCard(d, ui) {
+  const p = d.p, V = p.th && p.th.val;
+  if (!V) return '';
+  const mo = V.mo, cur = (p.th && p.th.cur) || p.cur, id = 'val:' + p.id, open = ui.open.has(id);
+  let h = '';
+  if (mo) {
+    const items = mo.parts.concat(isNum(mo.dv) && mo.dv > 0.004 ? [['Dividendos', mo.dv]] : []);
+    const M = Math.max(0.01, ...items.map((x) => Math.abs(x[1])));
+    const label = (l) => (l === 'Ventas' && isNum(mo.sChg) ? 'Ventas ' + pct(mo.sChg, 0) : l === 'Márgenes' && isNum(mo.mg0) ? 'Margen ' + num(mo.mg0, 1) + '→' + num(mo.mg1, 1) + ' %' : l === 'Múltiplo' && isNum(mo.m0) ? 'Múltiplo ' + num(mo.m0, 1) + '→' + num(mo.m1, 1) + '×' : l);
+    h += '<p class="mo-h">De ' + price(mo.px, cur) + ' a ' + price(mo.P1, cur) + ' en el base: <b class="' + cls(mo.tot) + '">' + pct(mo.tot, 0) + '</b>. En puntos de ese recorrido:</p>' +
+      '<div class="mo">' + items.map((x) => {
+        const w = Math.abs(x[1]) / M * 50;
+        return '<div class="mo-r"><span>' + esc(label(x[0])) + '</span><div class="mo-b"><i class="' + (x[1] >= 0 ? 'up' : 'dn') + (x[0] === 'Dividendos' ? ' dv' : '') + '" style="' + (x[1] >= 0 ? 'left:50%' : 'right:50%') + ';width:' + w.toFixed(1) + '%"></i></div><b class="' + cls(x[1]) + '">' + (x[1] >= 0 ? '+' : '−') + num(Math.abs(x[1] * 100), 0) + '</b></div>';
+      }).join('') + '</div>' +
+      (isNum(mo.ms) && mo.ms > 0.5 ? '<div class="aitem med"><p>Más de la mitad del recorrido depende de que suba el múltiplo: el motor que menos controla la empresa.</p></div>'
+        : items.some((x) => x[0] === 'Múltiplo' && x[1] < 0) ? '<p class="muted small">El base no cuenta con que suba el múltiplo: el recorrido sale del negocio y del balance.</p>' : '');
+  }
+  const t = V.t || [];
+  if (t.length) h += mo ? '<button class="fold sub' + (open ? ' open' : '') + '" data-fold="' + esc(id) + '"><h3>Qué descuenta el precio' + (t.length > 1 ? ' · ' + t.length : '') + '</h3>' + chev + '</button>' + (open ? '<ul class="keys">' + t.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '')
+    : '<ul class="keys">' + t.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>';
+  return '<section class="card"><h2>' + (mo ? 'De dónde sale el recorrido' : 'Qué descuenta el precio') + '</h2>' + h +
+    '<p class="foot">Cálculo del escritorio' + (isNum(V.px) ? ' con ' + price(V.px, cur) : '') + ', el precio del ' + date(String(d.pkgAt || '').slice(0, 10)) + '. Con otro precio cambian las cifras, no la lógica.</p></section>';
+}
+
+function kpiSpark(k) {
+  const h = (k.h || []).filter((x) => isNum(x[1]));
+  if (h.length < 2) return '';
+  // Línea con un punto por periodo (verde cumple, rojo no cumple) y el umbral en discontinua. Escala ajustada a los datos.
+  const W = 200, H = 40, P = 5, thOk = isNum(k.th) && ['>=', '<=', '>', '<', '=='].includes(k.op);
+  const vals = h.map((x) => x[1]).concat(thOk ? [k.th] : []);
+  let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+  const x = (i) => P + i * (W - 2 * P) / (h.length - 1), y = (v) => H - P - (v - lo) / (hi - lo) * (H - 2 * P);
+  const path = h.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p[1]).toFixed(1)).join('');
+  const dots = h.map((p, i) => '<circle class="' + (p[2] === 'cumple' ? 'ok' : p[2] === 'no_cumple' ? 'bad' : 'na') + '" cx="' + x(i).toFixed(1) + '" cy="' + y(p[1]).toFixed(1) + '" r="3"><title>' + esc(p[0]) + ': ' + num(p[1], 2) + '</title></circle>').join('');
+  const line = thOk ? '<line class="th" x1="0" x2="' + W + '" y1="' + y(k.th).toFixed(1) + '" y2="' + y(k.th).toFixed(1) + '"/>' : '';
+  return '<div class="kspark"><svg viewBox="0 0 ' + W + ' ' + H + '">' + line + '<path class="ln" d="' + path + '"/>' + dots + '</svg><small class="muted">' + esc(h[0][0]) + ' → ' + esc(h[h.length - 1][0]) + ' · ' + h.length + ' datos' + (thOk ? ' · discontinua = umbral' : '') + '</small></div>';
+}
+
 function keysCard(p) {
   const k = (p.th && p.th.keys) || [];
   if (!k.length) return '';
@@ -355,7 +441,7 @@ function kpiCard(p) {
   return '<section class="card"><h2>KPI críticos</h2>' + ks.map((k) => {
     const ok = KPI_OK[k.ok] || null, last = k.tx ? esc(k.tx) : kpiVal(k.v, k.u), th = kpiVal(k.th, k.u);
     const op = k.op === 'cualitativo' ? 'hito' : k.op === 'creciente' ? 'debe crecer' : th != null ? esc(k.op === '>=' ? '≥' : k.op === '<=' ? '≤' : k.op === '==' ? '=' : k.op || '') + ' ' + th : null;
-    return '<div class="kpi"><div><b>' + esc(k.n) + '</b><small class="muted">' + [last != null ? 'Último: ' + last + (k.per ? ' (' + esc(k.per) + ')' : '') : 'Sin dato todavía', op ? 'umbral ' + op : null].filter(Boolean).join(' · ') + '</small></div>' +
+    return '<div class="kpi"><div><b>' + esc(k.n) + '</b><small class="muted">' + [last != null ? 'Último: ' + last + (k.per ? ' (' + esc(k.per) + ')' : '') : 'Sin dato todavía', op ? 'umbral ' + op : null].filter(Boolean).join(' · ') + '</small>' + kpiSpark(k) + '</div>' +
       (ok ? chip(ok[0], ok[1]) : '') + '</div>';
   }).join('') + '</section>';
 }
@@ -462,8 +548,9 @@ export function detail(S, id) {
     '</div>' +
     (isNum(p.lo) && isNum(p.hi) ? '<h3>Rango de 52 semanas</h3>' + rangeBar(Math.min(p.lo, now || p.lo), Math.max(p.hi, now || p.hi), [{ v: p.buy, k: 'buy', l: 'compra' }, { v: now, k: 'now', l: 'hoy' }]) +
       '<div class="rlbl"><span>' + price(p.lo, cur) + '</span><span>' + price(p.hi, cur) + '</span></div>' : '') +
+    (isNum(d.pl) && d.pl < 0 && p.tax && p.tax.free && daysUntil(p.tax.free) > 0 ? '<p class="hint warn-t">Regla de los dos meses: compraste el ' + date(p.tax.lb) + '. Si vendes con pérdida antes del ' + date(p.tax.free) + ', esa pérdida no computa este año: se difiere hasta que vendas los títulos comprados.</p>' : '') +
     '</section>' +
-    priceCard(S, d) + scenarios(d) + keysCard(p) + healthCard(p) + kpiCard(p) + reviewCard(p, S.ui) + sellCard(p) + datesCard(p) +
+    sumCard(p) + priceCard(S, d) + scenarios(d) + valCard(Object.assign({ pkgAt: S.pkg.generatedAt }, d), S.ui) + keysCard(p) + healthCard(p) + kpiCard(p) + reviewCard(p, S.ui) + sellCard(p) + datesCard(p) +
     textBlock('t:' + p.id, 'Tesis', p.th && p.th.text, S.ui) +
     textBlock('c:' + p.id, 'Catalizadores', p.th && p.th.cat, S.ui) +
     textBlock('r:' + p.id, 'Riesgos', p.th && p.th.risks, S.ui) +
