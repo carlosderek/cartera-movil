@@ -116,7 +116,7 @@ export function compute(pkg, quotes) {
 
 // ---------- avisos agregados ----------
 export function alertsOf(pkg, M, quotes) {
-  const out = { data: [], live: [], sell: [], thesis: [], review: [], ideas: [], ideasBlocked: [], dates: [], later: [] };
+  const out = { data: [], live: [], grave: [], sell: [], thesis: [], review: [], ideas: [], ideasBlocked: [], dates: [], later: [] };
   if (pkg.clone) out.data.push({ s: 'high', t: 'Datos del clon de pruebas', d: 'Este paquete lo subió el clon de pruebas del escritorio, no la app real.' });
   const age = (Date.now() - Date.parse(pkg.generatedAt)) / 86400000;
   if (age >= 2) out.data.push({ s: age >= 7 ? 'high' : 'med', t: 'Datos del escritorio de hace ' + Math.floor(age) + ' días', d: 'Nota de salud, avisos, escenarios y ciclo valen a esa fecha. Abre la app de escritorio para que suba una copia nueva.' });
@@ -133,7 +133,8 @@ export function alertsOf(pkg, M, quotes) {
     if (d.zone) out.live.push({ p, d, k: d.zone });
     (th.sell || []).forEach((s) => { if (s.x) out.sell.push({ p, s }); });
     (th.avisos || []).forEach((a) => out.thesis.push({ p, a }));
-    (th.rev || []).forEach((r) => { if (r.l === 'w') out.review.push({ p, r }); });   // solo los de atención; los informativos, en la ficha
+    // v1.7: los fallos graves (cambian la conclusión de la tesis) van aparte y cuentan como importantes
+    (th.rev || []).forEach((r) => { if (r.g) out.grave.push({ p, r }); else if (r.l === 'w') out.review.push({ p, r }); });   // los informativos, en la ficha
     (th.ev || []).forEach((e) => { const n = daysUntil(e.d); if (n != null && n >= 0) (n <= 14 ? out.dates : out.later).push({ p, d: e.d, n, k: e.k, t: e.t, ok: e.ok }); });
     const ne = daysUntil(th.nextE);
     if (ne != null && ne >= 0 && !(th.ev || []).some((e) => e.d === th.nextE)) (ne <= 14 ? out.dates : out.later).push({ p, d: th.nextE, n: ne, k: 'Resultados', t: '', ok: null });
@@ -147,7 +148,7 @@ export function alertsOf(pkg, M, quotes) {
   out.ideasBlocked = M.ideas.filter((x) => x.hit && x.blocked);
   // Bajo el negativo es una decisión (tesis rota u oportunidad): cuenta como importante. Alcanzar el base, no.
   out.live.sort((a, b) => (a.k === b.k ? (b.d.w || 0) - (a.d.w || 0) : a.k === 'bear' ? -1 : 1));
-  out.count = out.live.filter((x) => x.k === 'bear').length + out.sell.length + out.thesis.filter((x) => x.a.s === 'high').length + out.ideas.length + out.data.filter((x) => x.s === 'high').length;
+  out.count = out.live.filter((x) => x.k === 'bear').length + out.grave.length + out.sell.length + out.thesis.filter((x) => x.a.s === 'high').length + out.ideas.length + out.data.filter((x) => x.s === 'high').length;
   return out;
 }
 
@@ -214,6 +215,22 @@ export function bookReturn(pkg, M) {
   const noIrr = M.pos.filter((d) => !isNum(d.irr) && d.val > 0);
   return { irr, hurdle: h, market: pkg.hurdle && isNum(pkg.hurdle.m) ? pkg.hurdle.m : null, hurdleFromPkg: !!(pkg.hurdle && isNum(pkg.hurdle.h)),
     cover: M.totals.value > 0 ? vw / M.totals.value : null, below, belowW: M.totals.value > 0 ? below.reduce((s, d) => s + d.val, 0) / M.totals.value : null, noIrr };
+}
+
+// ---------- v1.7: de dónde sale tu resultado, sumado ----------
+// Suma de las posiciones con más de un año y datos (lo calcula el escritorio por posición, en fracciones de lo invertido).
+export function resultSplit(M) {
+  const rows = M.pos.filter((d) => d.p.rd && d.p.rd.ok && !d.p.rd.early && isNum(d.p.rd.tot) && d.p.inv > 0);
+  if (!rows.length) return M.pos.some((d) => d.p.rd && d.p.rd.ok) ? { rows: [], early: M.pos.filter((d) => d.p.rd && d.p.rd.ok && d.p.rd.early).length } : null;
+  const inv = rows.reduce((s, d) => s + d.p.inv, 0), sum = (k) => rows.reduce((s, d) => s + (isNum(d.p.rd[k]) ? d.p.rd[k] * d.p.inv : 0), 0) / inv;
+  const o = { rows, inv, s: sum('s'), m: sum('m'), x: sum('x'), fx: sum('fx'), dv: sum('dv'), tot: sum('tot'), early: M.pos.filter((d) => d.p.rd && d.p.rd.ok && d.p.rd.early).length,
+    cover: M.totals.invested > 0 ? inv / M.totals.invested : null };
+  const biz = o.s + o.m;
+  o.t = o.x > 0 && o.x > Math.max(0, biz) ? 'El múltiplo aporta más que el negocio: buena parte del resultado depende de lo que el mercado esté dispuesto a pagar.'
+    : biz > 0 && biz >= Math.abs(o.x) ? 'El resultado lo explica sobre todo el negocio (ventas y margen), no el múltiplo.'
+    : biz > 0 && o.x < 0 ? 'El negocio ha crecido, pero el mercado paga hoy un múltiplo menor que cuando compraste.'
+    : 'Ventas y margen restan: el resultado no viene del negocio.';
+  return o;
 }
 
 // ---------- v1.5: dividendos ----------

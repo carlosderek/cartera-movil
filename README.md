@@ -31,6 +31,7 @@ La TIR anual, las claves de valoración, los KPI críticos, la revisión del mod
 necesitan el escritorio v13.35 o posterior (paquete `schema: 3`). Con un paquete anterior esos bloques no salen.
 La rentabilidad esperada frente a tu listón y los dividendos necesitan el escritorio v13.70 o posterior.
 La tesis en breve, el historial de los KPI, el recorrido hasta el base, el bloque fiscal y lo corrido de las ideas necesitan el escritorio v14.09 o posterior.
+De dónde sale tu resultado, los fallos graves, la revisión contable y el régimen de fondo necesitan el escritorio v14.72 o posterior.
 
 ## Precios
 

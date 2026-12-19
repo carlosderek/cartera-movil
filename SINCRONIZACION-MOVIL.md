@@ -175,6 +175,26 @@ tax: { y, val (resultado computable de acciones y fondos, EUR), cr (cripto) | nu
   posiciones abiertas con el precio de ahora y tu precio medio (no FIFO), y avisa con `tax.free` de la regla de los dos meses.
 - El móvil 1.5 ignora estos campos.
 
+### Añadido en el escritorio v14.72 (móvil 1.7), sin cambiar de `schema`
+
+```
+positions[].rd: { ok: 1, early (menos de un año), since (primera compra), y0, y1 (ejercicios de la tesis),
+                  s, m, x, fx, dv, tot (ventas, margen, múltiplo, divisa, dividendos y total, en fracción de lo invertido),
+                  gS, gM, gX (cocientes), mk ('neto' | 'operativo' | null), lbl (PER, precio / EBIT o precio / ventas),
+                  mw (por qué no hay margen aparte), t (lectura), tone ('pos' | 'neg' | 'amber' | 'muted'), ap }
+              | { ok: 0, why } | null   — «De dónde sale tu resultado» (escritorio v14.69); sin fondos ni cripto
+positions[].th.rev[].g: 1 si es un fallo grave (v14.32), con fx (la corrección). Los graves van primero y no se recortan.
+positions[].th.acct: { lv ('neg' | 'amb' | 'dim' | 'pos'), t (conclusión), r: [{ k, t }] (motivos), un: [textos] (lo no leído) } | null
+cycle.reg: { from, to, fromL, toL, drawnL, q (trimestres), need, conf, confirm, infl3, real, tips (en %), src ('fred' | 'curso'), at,
+             stale, probs, win, lose (estrategias), wWin, wLose (fracción de tus acciones), cancel: [{ t, hit }] } | null
+positions[].strat: ahora con window.dracoStrategyOf (ficha > corrección de Ciclo > tesis > lista fija > propuesta por sector)
+```
+
+- `rd` se calcula con el precio de la subida; el móvil no lo recalcula y lo dice.
+- El móvil suma `rd` de las posiciones con más de un año ponderando por lo invertido (`inv`).
+- Los fallos graves cuentan como avisos importantes en el móvil.
+- El móvil 1.6 ignora estos campos.
+
 ## Qué calcula el móvil y qué no
 
 - **Calcula** con los precios que descarga: valor de cada posición (`sh × precio × tipo de cambio`),

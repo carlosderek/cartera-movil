@@ -57,7 +57,7 @@ const dayPl = positions.reduce((s, p) => s + p.val * p.chg / (1 + p.chg), 0);
 const cash = [{ n: 'Cuenta broker', a: 8200 }, { n: 'Cuenta remunerada', a: 15000 }];
 const cashT = cash.reduce((s, c) => s + c.a, 0);
 const pkg = {
-  schema: 1, app: 'cartera-movil', appVersion: '14.09', generatedAt: new Date(Date.now() - 3 * 3600e3).toISOString(), clone: false,
+  schema: 1, app: 'cartera-movil', appVersion: '14.72', generatedAt: new Date(Date.now() - 3 * 3600e3).toISOString(), clone: false,
   totals: { value, invested, pl: value - invested, dayPl, dayPct: dayPl / (value - dayPl), cash: cashT, grand: value + cashT },
   positions, cash,
   ideas: [
@@ -98,6 +98,22 @@ pkg.divs = { ttm: 1842.6, n: 14, last: d(-9) };
     pend: [{ t: 'INTC', a: 185.3 }] };
   pkg.ideas[0].run = { ytd: -0.38, m1: 0.04, ran: false, on: d(-1) }; pkg.ideas[0].org = 'Carta trimestral · Gestor X · aumenta'; pkg.ideas[0].gate = [3, 5, 0];
   pkg.ideas[1].run = { ytd: 0.12, m1: 0.23, ran: true, on: d(-1) }; pkg.ideas[1].org = 'Idea propia'; pkg.ideas[1].gate = [2, 5, 1];
+}
+// v1.7 (escritorio v14.72): resultado desde la compra, revisión contable, fallos graves y régimen de fondo
+{
+  const P = (t) => pkg.positions.find((x) => x.t === t);
+  P('MSFT').rd = { ok: 1, early: 0, since: '2023-03-14', y0: 2022, y1: 2026, s: 0.52, m: 0.09, x: -0.05, fx: -0.06, dv: 0.03, tot: 0.53, gS: 1.48, gM: 1.12, gX: 0.94, mk: 'neto', lbl: 'PER', mw: null,
+    t: 'La subida la explica el negocio: las ventas crecen un 48 % y el margen sube desde el ejercicio anterior a tu compra.', tone: 'pos', ap: 0 };
+  P('ITX').rd = { ok: 1, early: 0, since: '2022-06-01', y0: 2021, y1: 2025, s: 0.21, m: 0.07, x: 0.12, fx: 0, dv: 0.14, tot: 0.54, gS: 1.36, gM: 1.15, gX: 1.18, mk: 'neto', lbl: 'PER', mw: null,
+    t: 'La subida la explica el negocio: las ventas crecen un 36 % y el margen sube desde el ejercicio anterior a tu compra.', tone: 'pos', ap: 0 };
+  P('ASML').rd = { ok: 1, early: 1, since: d(-200), y0: 2025, y1: 2026, s: 0.05, m: 0.01, x: -0.11, fx: 0, dv: 0.004, tot: -0.05, mk: 'neto', lbl: 'PER', t: 'Lleva menos de un año en cartera: en tan poco tiempo el precio se mueve sobre todo por expectativas. Aún es pronto para leerlo.', tone: 'muted' };
+  P('BP').rd = { ok: 0, why: 'la serie histórica de la tesis no llega al ejercicio anterior a la compra (2023)' };
+  P('MSFT').th.acct = { lv: 'pos', t: 'Sin hallazgos relevantes en lo leído', r: [], un: [] };
+  P('ASML').th.acct = { lv: 'amb', t: 'Cuentas utilizables, con ajustes', r: [{ k: 'a', t: '1 señal de alarma: anticipos de clientes en caída.' }, { k: 'a', t: 'La deuda ajustada sube un 28 % con los arrendamientos.' }], un: ['Áreas clave sin leer: litigios y garantías.'] };
+  P('ASML').th.rev.unshift({ l: 'w', c: 'grave_prob', t: 'Ejemplo inventado: las probabilidades de los cuatro escenarios suman 110 %, no 100 %: el valor esperado de la tesis no vale.', g: 1, fx: 'Corrige «probability» en los cuatro escenarios.' });
+  pkg.cycle.reg = { from: 'real', to: 'high', fromL: 'Activos reales', toL: 'Tipos reales altos', drawnL: 'Tipos reales altos', q: 2, need: 3, conf: false, confirm: '2027-04-15', infl3: 3.09, real: 2.2, tips: 2.9,
+    src: 'curso', at: '2026-12-08', stale: false, probs: { high: 60, restr: 15, easy: 15, real: 10 }, win: ['Deep value', 'Calidad defensiva', 'Value'], lose: ['Compounders', 'REITs'], wWin: 0.46, wLose: 0.38,
+    cancel: [{ t: 'Tipo real en el 1 % o menos', hit: false }, { t: 'Inflación media de 3 años en el 4 % o más', hit: false }] };
 }   // v1.4: dv en los escenarios, rev, keys y kpis en cada tesis; st, by, bear y bd en cada idea
 pkg.nav = []; pkg.bench = { name: 'Compuesto (auto)', rebalance: 'mensual', partial: false, s: [],
   legs: [{ k: 'ACWI', n: 'MSCI World (acciones grandes)', w: 0.62, y: ['URTH', 'ACWI'] }, { k: 'WSML', n: 'MSCI World Small Cap (pequeñas y medianas)', w: 0.08, y: ['WSML.L'] },

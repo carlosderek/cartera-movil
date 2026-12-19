@@ -1,7 +1,7 @@
 // views.js — Las pantallas. Cada función devuelve HTML; app.js engancha los eventos por delegación.
 import { eur, signedEur, pct, num, price, cls, date, dateTime, daysUntil, esc, paras, isNum, time, secret } from './format.js';
 import { DEFAULT_PROXY } from './data.js';
-import { DIST, RANGES, distribution, histSeries, vsBench, bookReturn, dividends } from './model.js';
+import { DIST, RANGES, distribution, histSeries, vsBench, bookReturn, dividends, resultSplit } from './model.js';
 
 const SCN = [['bear', 'Bajista'], ['conservative', 'Conservador'], ['base', 'Base'], ['bull', 'Alcista']];
 const SCN_SHORT = { bear: 'baj.', conservative: 'cons.', base: 'base', bull: 'alc.' };
@@ -189,7 +189,7 @@ function taxCard(S) {
 
 // ---------- Resumen ----------
 function cycleLine(c) {
-  if (!c) return '';
+  if (!c || (!c.phase && !c.fga && !c.reg)) return '';
   let svg = '';
   if (isNum(c.phase)) {
     const W = 300, gap = 6, n = 6, w = (W - gap * (n - 1)) / n;
@@ -209,11 +209,18 @@ function cycleLine(c) {
     fga = '<div class="cyc-fga">FGA: <b>' + esc(c.fga.lbl || '—') + '</b>' + (c.fga.watch ? ' ' + chip('vigilar', 'warn') : '') +
       (c.fga.stale ? ' ' + chip('lectura antigua', 'warn') : '') + (c.fga.date ? ' <span class="muted">· ' + date(c.fga.date) + '</span>' : '') + '</div>';
   }
+  // v1.7: régimen de fondo (capa lenta): inflación media de 3 años y tipo real, y qué parte de tus acciones gana o pierde en el destino
+  const g = c.reg;
+  const reg = g ? '<div class="cyc-fga">Régimen de fondo: <b>' + esc(g.fromL || '—') + ' → ' + esc(g.toL || '—') + '</b> ' + (g.conf ? chip('confirmado', 'ok') : chip(g.q + ' de ' + g.need + ' trimestres', 'warn')) +
+    '<div class="muted small">Inflación media de 3 años ' + (isNum(g.infl3) ? num(g.infl3, 1) + ' %' : '—') + ' · tipo real ' + (isNum(g.real) ? num(g.real, 1) + ' %' : '—') + (isNum(g.tips) ? ' · TIPS ' + num(g.tips, 1) + ' %' : '') +
+    (g.conf || !g.confirm ? '' : ' · se confirma hacia el ' + date(g.confirm)) + (g.src === 'curso' ? ' · lectura del curso del ' + date(g.at) : ' · tus datos de FRED') + '</div>' +
+    (isNum(g.wWin) || isNum(g.wLose) ? '<div class="reg-w"><span class="up">Ganan ' + pct(g.wWin || 0, 0, false) + '</span><span class="dn">Pierden ' + pct(g.wLose || 0, 0, false) + '</span><small class="muted">de tus acciones, en «' + esc(g.toL || '') + '»</small></div>' : '') +
+    ((g.cancel || []).some((x) => x.hit) ? '<p class="hint warn-t">Se cumple lo que cancelaría el cambio: ' + g.cancel.filter((x) => x.hit).map((x) => esc(x.t)).join(' · ') + '.</p>' : '') + '</div>' : '';
   return '<section class="card"><h2>Ciclo</h2>' + svg +
     '<div class="cyc-txt">' + (isNum(c.phase) ? '<b>Fase ' + c.phase + '</b> · ' : '') + esc(c.lbl || '') +
     (isNum(c.R) ? ' <span class="muted">· R ' + num(c.R, 2) + '</span>' : '') + '</div>' +
     (c.next ? '<div class="cyc-next">→ Fase ' + c.next + ' · ' + esc(c.nextLbl || '') + (isNum(c.p) ? ' <b>' + pct(c.p, 0, false) + '</b>' : '') + '</div>' : '') +
-    (tags.length ? '<div class="tags">' + tags.join(' ') + '</div>' : '') + fga + '</section>';
+    (tags.length ? '<div class="tags">' + tags.join(' ') + '</div>' : '') + fga + reg + '</section>';
 }
 
 function moverRow(d) {
@@ -238,7 +245,7 @@ export function summary(S) {
       '<div><span>Liquidez</span><b>' + eur(T.cash) + '</b><small class="muted">' + (T.grand > 0 ? pct(T.cash / T.grand, 1, false) : '') + '</small></div>' +
     '</div></section>' +
     (alerts.count ? '<a class="card alert-link" href="#/avisos"><span class="badge">' + alerts.count + '</span> ' + (alerts.count === 1 ? 'aviso importante' : 'avisos importantes') + chev + '</a>' : '') +
-    histCard(S) + benchCard(S) + thesisCard(S) + returnCard(S) + divCard(S) + taxCard(S) +
+    histCard(S) + benchCard(S) + rdSumCard(S) + thesisCard(S) + returnCard(S) + divCard(S) + taxCard(S) +
     cycleLine(pkg.cycle) +
     '<section class="card"><h2>Las que más suben</h2>' + (up.length ? up.map(moverRow).join('') : '<p class="empty">' + (noDay ? 'Esperando cotizaciones…' : 'Ninguna sube hoy.') + '</p>') + '</section>' +
     '<section class="card"><h2>Las que más bajan</h2>' + (down.length ? down.map(moverRow).join('') : '<p class="empty">' + (noDay ? 'Esperando cotizaciones…' : 'Ninguna baja hoy.') + '</p>') + '</section>' +
@@ -276,7 +283,7 @@ export function positionsList(S) {
       const p = d.p;
       return '<a class="prow" href="#/pos/' + encodeURIComponent(p.id) + '">' +
         healthDot(p.th && p.th.health) +
-        '<div class="prow-l"><b>' + esc(p.t) + (d.isLive ? '' : ' <i class="stale" title="Precio del escritorio">•</i>') + '</b><small>' + esc(p.n) + '</small><small class="muted">' + pct(d.w, 1, false) + ' de la cartera' + extra(d) + '</small></div>' +
+        '<div class="prow-l"><b>' + esc(p.t) + (d.isLive ? '' : ' <i class="stale" title="Precio del escritorio">•</i>') + (p.th && (p.th.rev || []).some((r) => r.g) ? ' <i class="grave" title="Fallo grave en la tesis">‼</i>' : '') + '</b><small>' + esc(p.n) + '</small><small class="muted">' + pct(d.w, 1, false) + ' de la cartera' + extra(d) + '</small></div>' +
         '<div class="prow-r"><b>' + eur(d.val) + '</b><span class="' + cls(d.chg) + '">' + (isNum(d.chg) ? pct(d.chg) + ' ' + dayWord(d) : '— hoy') + '</span><small class="' + cls(d.pl) + '">' + pct(d.plPct, 1) + ' · ' + signedEur(d.pl) + '</small></div></a>';
     }).join('') + '</section>' : '<p class="empty">Ninguna posición coincide.</p>') +
     '<p class="foot">• = sin cotización actual, valorada con el último precio del escritorio.' + (ui.sort === 'pot' ? ' Potencial: escenario base de la tesis frente al precio de hoy.' : ui.sort === 'irr' ? ' TIR: rentabilidad anual desde el precio de hoy hasta el escenario base en su fecha, con dividendos. Sin dato si falta la fecha o quedan menos de tres meses.' : '') + '</p>';
@@ -370,6 +377,55 @@ function kpiHint(p) {
   return '<p class="hint">Mira: ' + ks.map(one).join(' · ') + '</p>';
 }
 
+// ---------- v1.7: de dónde sale tu resultado, revisión contable ----------
+// Barras horizontales desde el centro: [etiqueta, valor en fracción, clase extra]
+function bars(items) {
+  const M = Math.max(0.01, ...items.map((x) => Math.abs(x[1])));
+  return '<div class="mo">' + items.map((x) => {
+    const w = Math.abs(x[1]) / M * 50;
+    return '<div class="mo-r"><span>' + esc(x[0]) + '</span><div class="mo-b"><i class="' + (x[1] >= 0 ? 'up' : 'dn') + (x[2] ? ' ' + x[2] : '') + '" style="' + (x[1] >= 0 ? 'left:50%' : 'right:50%') + ';width:' + w.toFixed(1) + '%"></i></div><b class="' + cls(x[1]) + '">' + (x[1] >= 0 ? '+' : '−') + num(Math.abs(x[1] * 100), 0) + '</b></div>';
+  }).join('') + '</div>';
+}
+const rdItems = (r) => [['Ventas' + (isNum(r.gS) ? ' ' + pct(r.gS - 1, 0) : ''), r.s], r.m != null ? ['Margen ' + (r.mk || ''), r.m] : null, ['Múltiplo', r.x], ['Divisa', r.fx, 'fx'], ['Dividendos', r.dv, 'dv']]
+  .filter((x) => x && isNum(x[1]) && Math.abs(x[1]) >= 0.005);
+const TONE = { pos: 'ok', neg: 'high', amber: 'med', muted: 'info' };
+function rdCard(p, at) {
+  const r = p.rd;
+  if (!r) return '';
+  if (!r.ok) return '<section class="card"><h2>De dónde sale tu resultado</h2><p class="muted small">Aún no se puede: ' + esc(r.why) + '.</p></section>';
+  const it = rdItems(r);
+  return '<section class="card"><h2>De dónde sale tu resultado</h2>' +
+    '<p class="mo-h">Desde tu compra (' + date(r.since) + ') hasta el precio del escritorio del ' + date(String(at || '').slice(0, 10)) + ': <b class="' + cls(r.tot) + '">' + pct(r.tot, 0) + '</b> sobre lo invertido, con dividendos.' + (r.early ? '' : ' En puntos:') + '</p>' +
+    (it.length && !r.early ? bars(it) : '') +
+    (r.t ? '<div class="aitem ' + (TONE[r.tone] || 'info') + '"><p>' + esc(r.t) + '</p></div>' : '') +
+    '<p class="foot">Precio de hoy ÷ tu coste medio = ventas × margen × múltiplo (' + esc(r.lbl || 'PER') + '), del ejercicio ' + esc(r.y0) + ' al ' + esc(r.y1) + ' de la tesis, más la divisa y los dividendos cobrados.' +
+    (r.mw ? ' Sin margen aparte: ' + esc(r.mw) + '; va dentro del múltiplo.' : '') + ' Recompras y dilución van en el múltiplo. Cálculo del escritorio con su precio.</p></section>';
+}
+function rdSumCard(S) {
+  const R = resultSplit(S.M);
+  if (!R) return '';
+  if (!R.rows.length) return '<section class="card"><h2>De dónde sale tu resultado</h2><p class="muted small">Ninguna posición con datos lleva aún un año en cartera: es pronto para leerlo.</p></section>';
+  const open = S.ui.open.has('rd');
+  return '<section class="card"><h2>De dónde sale tu resultado</h2>' +
+    '<p class="mo-h">Posiciones con más de un año (' + R.rows.length + ', ' + pct(R.cover, 0, false) + ' de lo invertido): <b class="' + cls(R.tot) + '">' + pct(R.tot, 0) + '</b>. En puntos:</p>' +
+    bars(rdItems({ s: R.s, m: R.m, x: R.x, fx: R.fx, dv: R.dv, mk: '' })) +
+    '<div class="aitem info"><p>' + esc(R.t) + '</p></div>' +
+    '<button class="fold sub' + (open ? ' open' : '') + '" data-fold="rd"><h3>Por posición</h3>' + chev + '</button>' +
+    (open ? R.rows.slice().sort((a, b) => b.p.rd.tot - a.p.rd.tot).map((d) => { const r = d.p.rd, k = [['V', r.s], ['M', r.m], ['×', r.x]].filter((x) => isNum(x[1])).map((x) => x[0] + ' ' + (x[1] >= 0 ? '+' : '−') + num(Math.abs(x[1] * 100), 0)).join(' · ');
+      return '<a class="row" href="#/pos/' + encodeURIComponent(d.p.id) + '"><div class="row-l"><b>' + esc(d.p.t) + '</b><small>' + k + '</small></div><div class="row-r"><b class="' + cls(r.tot) + '">' + pct(r.tot, 0) + '</b></div>' + chev + '</a>'; }).join('') : '') +
+    '<p class="foot">V = ventas, M = margen, × = múltiplo, en puntos sobre lo invertido.' + (R.early ? ' ' + R.early + (R.early === 1 ? ' posición lleva' : ' posiciones llevan') + ' menos de un año: no cuentan.' : '') + ' Sin fondos ni cripto.</p></section>';
+}
+const ACCT = { neg: ['high', 'bad'], amb: ['med', 'warn'], dim: ['info', ''], pos: ['ok', 'ok'] };
+function acctCard(p) {
+  const a = p.th && p.th.acct;
+  if (!a) return '';
+  const k = ACCT[a.lv] || ACCT.dim;
+  return '<section class="card"><h2>Revisión contable</h2><div class="aitem ' + k[0] + '"><b>' + esc(a.t) + '</b>' +
+    (a.r && a.r.length ? '<ul class="must">' + a.r.map((x) => '<li>' + esc(x.t) + '</li>').join('') + '</ul>' : '') + '</div>' +
+    (a.un && a.un.length ? '<p class="muted small">' + a.un.map(esc).join(' ') + '</p>' : '') +
+    '<p class="foot">Resume lo que recoge la tesis con los cortes de la app; no es una opinión de auditoría.</p></section>';
+}
+
 // ---------- v1.6: la tesis en breve, valoración y KPI con historial ----------
 const LV = { '✅': ['va bien', 'ok'], '➖': ['sin cambios', ''], '⚠️': ['a vigilar', 'warn'], '❌': ['rota', 'bad'] };
 function sumCard(p) {
@@ -449,11 +505,11 @@ function kpiCard(p) {
 function reviewCard(p, ui) {
   const th = p.th || {}, rv = th.rev || [];
   if (!rv.length) return '';
-  const warn = rv.filter((r) => r.l === 'w'), info = rv.filter((r) => r.l !== 'w');
-  const item = (r) => '<div class="aitem ' + (r.l === 'w' ? 'med' : 'info') + '"><p>' + esc(r.t) + '</p></div>';
+  const grave = rv.filter((r) => r.g), warn = rv.filter((r) => r.l === 'w' && !r.g), info = rv.filter((r) => r.l !== 'w');
+  const item = (r) => '<div class="aitem ' + (r.g ? 'high' : r.l === 'w' ? 'med' : 'info') + '">' + (r.g ? '<b>Fallo grave</b>' : '') + '<p>' + esc(r.t) + '</p>' + (r.fx ? '<p class="hint">' + esc(r.fx) + '</p>' : '') + '</div>';
   const id = 'rv:' + p.id, open = ui.open.has(id), more = isNum(th.revN) && th.revN > rv.length ? th.revN - rv.length : 0;
   return '<section class="card"><h2>Revisión del modelo</h2>' +
-    (warn.length ? '<div class="alist">' + warn.map(item).join('') + '</div>' : '<p class="muted small">Nada que pida atención.</p>') +
+    (grave.length || warn.length ? '<div class="alist">' + grave.concat(warn).map(item).join('') + '</div>' : '<p class="muted small">Nada que pida atención.</p>') +
     (info.length ? '<button class="fold sub' + (open ? ' open' : '') + '" data-fold="' + esc(id) + '"><h3>' + info.length + (info.length === 1 ? ' dato informativo' : ' datos informativos') + '</h3>' + chev + '</button>' + (open ? '<div class="alist">' + info.map(item).join('') + '</div>' : '') : '') +
     (more ? '<p class="foot">Hay ' + more + ' más en el escritorio.</p>' : '') +
     '<p class="foot">Coherencia de la valoración, revisada por el escritorio. No cambia la nota de salud.</p></section>';
@@ -550,7 +606,7 @@ export function detail(S, id) {
       '<div class="rlbl"><span>' + price(p.lo, cur) + '</span><span>' + price(p.hi, cur) + '</span></div>' : '') +
     (isNum(d.pl) && d.pl < 0 && p.tax && p.tax.free && daysUntil(p.tax.free) > 0 ? '<p class="hint warn-t">Regla de los dos meses: compraste el ' + date(p.tax.lb) + '. Si vendes con pérdida antes del ' + date(p.tax.free) + ', esa pérdida no computa este año: se difiere hasta que vendas los títulos comprados.</p>' : '') +
     '</section>' +
-    sumCard(p) + priceCard(S, d) + scenarios(d) + valCard(Object.assign({ pkgAt: S.pkg.generatedAt }, d), S.ui) + keysCard(p) + healthCard(p) + kpiCard(p) + reviewCard(p, S.ui) + sellCard(p) + datesCard(p) +
+    sumCard(p) + priceCard(S, d) + rdCard(p, S.pkg.generatedAt) + scenarios(d) + valCard(Object.assign({ pkgAt: S.pkg.generatedAt }, d), S.ui) + keysCard(p) + acctCard(p) + healthCard(p) + kpiCard(p) + reviewCard(p, S.ui) + sellCard(p) + datesCard(p) +
     textBlock('t:' + p.id, 'Tesis', p.th && p.th.text, S.ui) +
     textBlock('c:' + p.id, 'Catalizadores', p.th && p.th.cat, S.ui) +
     textBlock('r:' + p.id, 'Riesgos', p.th && p.th.risks, S.ui) +
@@ -569,6 +625,8 @@ export function alerts(S) {
     return '<div class="aitem ' + (x.k === 'bear' ? 'high' : 'med') + '"><b>' + link(x.p) + ' · ' + (x.k === 'bear' ? 'por debajo del escenario negativo' : 'ha alcanzado el escenario base') + '</b><p>' + price(x.d.pxTh, cur) + ' frente a ' + price(ref, cur) + ' (' + pct(x.d.pxTh / ref - 1, 1) + ')' + (x.d.isLive ? '' : ' · precio del escritorio') + '. ' +
       (x.k === 'bear' ? 'Revisa si la tesis sigue en pie.' : 'Sube el objetivo con razones nuevas o decide si vendes.') + '</p></div>';
   }).join('') + '<p class="foot">Lo calcula el móvil con la cotización de ahora frente a los escenarios de la tesis.</p>');
+  if (A.grave.length) h += sec('Fallos graves en las tesis', A.grave.map((x) => '<div class="aitem high"><b>' + link(x.p) + '</b><p>' + esc(x.r.t) + '</p>' + (x.r.fx ? '<p class="hint">' + esc(x.r.fx) + '</p>' : '') + '</div>').join('') +
+    '<p class="foot">Cambian la conclusión de la tesis (regla de compra, objetivo o deuda): corrígelos antes de decidir con ella.</p>');
   if (A.sell.length) h += sec('Criterios de venta tocados', A.sell.map((x) => '<div class="aitem high"><b>' + link(x.p) + ' · ' + esc(x.s.t) + '</b>' + (x.s.l ? '<div class="tags">' + chip(x.s.l) + '</div>' : '') + '</div>').join(''));
   if (A.thesis.length) h += sec('Avisos de las tesis', A.thesis.map((x) => '<div class="aitem ' + (x.a.s === 'high' ? 'high' : 'med') + '"><b>' + link(x.p) + ' · ' + esc(x.a.t) + '</b>' + (x.a.d ? '<p>' + esc(x.a.d) + '</p>' : '') + '</div>').join(''));
   if (A.review.length) h += sec('Revisión del modelo', A.review.map((x) => '<div class="aitem med"><b>' + link(x.p) + '</b><p>' + esc(x.r.t) + '</p></div>').join('') + '<p class="foot">Avisos de coherencia de la valoración. No cuentan como avisos importantes ni cambian la nota de salud.</p>');
