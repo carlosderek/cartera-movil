@@ -195,6 +195,29 @@ positions[].strat: ahora con window.dracoStrategyOf (ficha > corrección de Cicl
 - Los fallos graves cuentan como avisos importantes en el móvil.
 - El móvil 1.6 ignora estos campos.
 
+### Añadido en el escritorio v16.50 (móvil 1.8), sin cambiar de `schema`
+
+```
+aten: { n (filas en total), off (pospuestas), wait, rows: [{ id (null si es una idea), t, w (peso), tone ('neg' | 'amber' | 'pos'),
+        l (motivo), d (detalle), more: [otros motivos] }] } | null   — «Qué requiere tu atención» de Inicio, hasta 10 filas
+close: { y, gp, rend, pend (pérdidas de otros años), prop (1 = propuestas, sin confirmar), cuota, g, l (ganancia y pérdida sin realizar),
+         nG, nL, cad: [años que caducan], sin: [tickers sin calcular] } | null
+positions[].yc: { g (ganancia o pérdida FIFO si se vende hoy), c (la que computa), df (aplazada), q (efecto en la cuota),
+                  w (meses de recompra: 2 | 12), u (1 = cripto, plazo sin criterio oficial), ap (1 = aproximado) } | null
+positions[].th.cats: [{ t, d, w (ventana si no hay día fijo), e (1 = fecha deducida del texto), o (1 = vencido sin cerrar) }]
+positions[].th.fix: 1 = arbitraje: su plazo lo fija la operación y no se estira a 3 años
+positions[].th.kpis[].yy: [texto interanual, 1 mejora | 0 empeora | null, periodo anterior si diría lo contrario]
+positions[].liq: { eur (volumen diario), days (para salir), lv (0 | 1 | 2), z: [sesiones sin operaciones, sesiones] | null, max, on } | null
+ideas[].liq: tamaño máximo por liquidez, en EUR
+stress: { cfg: { idx, rate, usd, cry } (golpes en %), nb (posiciones con beta supuesta),
+          rows: [{ k ('idx' | 'rate' | 'usd' | 'cry' | 'todo' | 'bear'), p (fracción de las posiciones), cov (cobertura), top: [[ticker, caída]] }] } | null
+cycle.out: { au, now: [ganan, pierden], stay: [señales cumplidas, conocidas], tie, ex: [{ to, l, m, n, p, s: [ganan, pierden] }] } | null
+```
+
+- El móvil calcula él la TIR con un mínimo de 3 años (misma regla que `TesisV2.scenarioIRR`, `irr3`) y la caída hasta el bajista: usan el precio de ahora.
+- La variación del día es la oficial de Yahoo; si falta, contra el cierre anterior declarado. Con un hueco en la serie no se da cifra.
+- El móvil 1.7 ignora estos campos, y el 1.8 funciona con paquetes anteriores sin enseñar esas tarjetas.
+
 ## Qué calcula el móvil y qué no
 
 - **Calcula** con los precios que descarga: valor de cada posición (`sh × precio × tipo de cambio`),

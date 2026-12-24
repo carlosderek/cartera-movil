@@ -110,16 +110,21 @@ export function createQuotes({ getCfg, onChange }) {
     const m = res && res.meta;
     if (!m || !(m.regularMarketPrice > 0)) return null;
     const px = m.regularMarketPrice;
-    // Cierre anterior: última vela de un día anterior al de la última cotización.
-    let prev = null;
+    // v1.8: la variación del día es la oficial que da Yahoo o, si faltara, contra el cierre anterior que declara. La serie
+    // diaria es el último recurso: a menudo trae vacío el cierre de ayer y se comparaba con el de dos días antes (podía salir
+    // con el signo cambiado). Si hay un hueco así, no se da ninguna cifra.
+    let prev = null, chg = null;
+    const at = (m.regularMarketTime || 0) * 1000 || Date.now(), cur = normCur(m.currency);
+    if (typeof m.regularMarketChangePercent === 'number' && isFinite(m.regularMarketChangePercent)) chg = m.regularMarketChangePercent / 100;
+    else if (m.previousClose > 0) chg = px / m.previousClose - 1;
+    if (chg != null) return { px, chg, cur, src: 'Yahoo · ~15 min', at };
     const ts = res.timestamp || [], cl = (res.indicators && res.indicators.quote && res.indicators.quote[0] && res.indicators.quote[0].close) || [];
     const off = m.gmtoffset || 0, dayOf = (t) => Math.floor((t + off) / 86400);
     if (m.regularMarketTime && ts.length === cl.length) {
       const today = dayOf(m.regularMarketTime);
-      for (let i = ts.length - 1; i >= 0; i--) if (cl[i] > 0 && dayOf(ts[i]) < today) { prev = cl[i]; break; }
+      for (let i = ts.length - 1; i >= 0; i--) if (dayOf(ts[i]) < today) { prev = cl[i] > 0 ? cl[i] : null; break; }
     }
-    if (!(prev > 0)) prev = m.previousClose > 0 ? m.previousClose : null;
-    return { px, chg: prev ? px / prev - 1 : null, cur: normCur(m.currency), src: 'Yahoo · ~15 min', at: (m.regularMarketTime || 0) * 1000 || Date.now() };
+    return { px, chg: prev ? px / prev - 1 : null, cur, src: 'Yahoo · ~15 min', at };
   }
 
   // ---------- Twelve Data ----------

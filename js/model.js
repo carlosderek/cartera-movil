@@ -31,6 +31,18 @@ export function irrOf(target, dv, dateStr, pxNow) {
   return Math.pow((target + (isNum(dv) ? dv : 0)) / pxNow, 365.25 / n) - 1;
 }
 
+// v1.8: la misma TIR con un mínimo de 3 años (escritorio v15.60): el mismo precio, cumplido entonces y cobrando mientras el dividendo
+// de hoy. Sin esto, una tesis a un año gana a otra solo por tener la fecha más cerca. Nunca mejora la cifra.
+const CMP_YEARS = 3;
+export function irr3Of(irr, target, dv, dateStr, pxNow, dy) {
+  const n = daysUntil(dateStr);
+  if (!isNum(irr) || n == null) return null;
+  const y = n / 365.25;
+  if (y >= CMP_YEARS) return irr;
+  const own = isNum(dv) && dv > 0, k = own ? dy * (CMP_YEARS - y) / CMP_YEARS : dy;
+  return Math.min(irr, Math.pow((target + (own ? dv : 0)) / pxNow, 1 / CMP_YEARS) - 1 + k);
+}
+
 export function compute(pkg, quotes) {
   const { live, fx } = quotes;
   const R = makeRates(pkg, fx);
@@ -71,14 +83,19 @@ export function compute(pkg, quotes) {
     const vsBuy = p.buy > 0 && isNum(pxCur) ? pxCur / p.buy - 1 : null;          // precio frente a tu compra (en su moneda)
     // schema 3: TIR anual al base y ponderada por las probabilidades (si las cuatro suman 1)
     const sc = (p.th && p.th.sc) || {};
-    const irr = sc.base ? irrOf(sc.base.p, sc.base.dv, sc.base.d, pxTh) : null;
+    // v1.8: si el escenario no trae sus dividendos, se suma la rentabilidad por dividendo de hoy (como el escritorio)
+    const dy = p.div && isNum(p.div.a) && pxCur > 0 && (!p.div.cur || normCur(p.div.cur) === normCur(p.cur)) && p.div.a / pxCur < 0.25 ? p.div.a / pxCur : 0;
+    const irrB = sc.base ? irrOf(sc.base.p, sc.base.dv, sc.base.d, pxTh) : null, irr = irrB == null ? null : irrB + (sc.base.dv > 0 ? 0 : dy);
     let sw = 0, sp = 0;
     ['bear', 'conservative', 'base', 'bull'].forEach((k) => { const s = sc[k]; if (!s || !isNum(s.p)) return; const pr = isNum(s.pr) ? (s.pr > 1 ? s.pr / 100 : s.pr) : null; if (pr > 0) { sw += pr; sp += pr * (s.p + (isNum(s.dv) ? s.dv : 0)); } });
     const irrW = sw > 0.98 && sw < 1.02 && sc.base ? irrOf(sp / sw, 0, sc.base.d, pxTh) : null;
+    // v1.8: con un mínimo de 3 años, para comparar tesis con plazos distintos (los arbitrajes conservan el suyo)
+    const fix = !!(p.th && p.th.fix);
+    const irr3 = !sc.base ? null : fix ? irr : irr3Of(irr, sc.base.p, sc.base.dv, sc.base.d, pxTh, dy);
     // v1.5: dónde está el precio de ahora frente a los escenarios (en la moneda de la tesis)
     const bear = sc.bear && isNum(sc.bear.p) ? sc.bear.p : null, baseP = isNum(base) ? base : null;
     const zone = isNum(pxTh) && pxTh > 0 ? (bear != null && pxTh < bear ? 'bear' : baseP != null && pxTh >= baseP ? 'base' : null) : null;
-    return { p, px, cur, chg, today, isLive, pot, irr, irrW, vsBuy, pxTh, zone, src: isLive ? q.src : 'Escritorio', at: isLive ? q.at : Date.parse(pkg.generatedAt), val, dayPl: dpl, pl, plPct, priceIn, w: 0 };
+    return { p, px, cur, chg, today, isLive, pot, irr, irr3, irrW, down: bear != null && pxTh > 0 ? bear / pxTh - 1 : null, vsBuy, pxTh, zone, src: isLive ? q.src : 'Escritorio', at: isLive ? q.at : Date.parse(pkg.generatedAt), val, dayPl: dpl, pl, plPct, priceIn, w: 0 };
   });
   pos.forEach((d) => { d.w = value > 0 ? d.val / value : null; });
 
@@ -91,7 +108,7 @@ export function compute(pkg, quotes) {
     if (q && cur !== normCur(i.cur)) { const a = R.rate(cur), b = R.rate(i.cur); pxIn = a && b ? px * a / b : null; }
     const hit = isNum(pxIn) && isNum(i.trg) && (i.dir === 'above' ? pxIn >= i.trg : pxIn <= i.trg);
     // schema 3: `st` = el escritorio dice que algo impide comprarla aunque esté en precio
-    return { i, px: pxIn, chg: q ? q.chg : (sameDay ? i.chg : null), isLive: !!q, hit, blocked: !!i.st, irr: irrOf(i.base, 0, i.bd, pxIn), dist: isNum(pxIn) && i.trg > 0 ? pxIn / i.trg - 1 : null };
+    return { i, px: pxIn, chg: q ? q.chg : (sameDay ? i.chg : null), isLive: !!q, hit, blocked: !!i.st, irr: irrOf(i.base, 0, i.bd, pxIn), irr3: irr3Of(irrOf(i.base, 0, i.bd, pxIn), i.base, 0, i.bd, pxIn, 0), dist: isNum(pxIn) && i.trg > 0 ? pxIn / i.trg - 1 : null };
   });
 
   // Índice compuesto: variación del día (media ponderada de sus patas, como el escritorio).
@@ -138,6 +155,8 @@ export function alertsOf(pkg, M, quotes) {
     (th.ev || []).forEach((e) => { const n = daysUntil(e.d); if (n != null && n >= 0) (n <= 14 ? out.dates : out.later).push({ p, d: e.d, n, k: e.k, t: e.t, ok: e.ok }); });
     const ne = daysUntil(th.nextE);
     if (ne != null && ne >= 0 && !(th.ev || []).some((e) => e.d === th.nextE)) (ne <= 14 ? out.dates : out.later).push({ p, d: th.nextE, n: ne, k: 'Resultados', t: '', ok: null });
+    // v1.8: catalizadores con día fijo (los que solo tienen una ventana, en la ficha)
+    (th.cats || []).forEach((c) => { if (c.w || c.e) return; const n = daysUntil(c.d); if (n != null && n >= 0 && !(th.ev || []).some((e) => e.d === c.d)) (n <= 14 ? out.dates : out.later).push({ p, d: c.d, n, k: 'Catalizador', t: c.t, ok: null }); });
     const rv = daysUntil(th.review);
     if (rv != null) (rv <= 14 ? out.dates : out.later).push({ p, d: th.review, n: rv, k: 'Revisión de la tesis', t: rv < 0 ? 'Vencida' : '', ok: null });
   });
@@ -211,9 +230,10 @@ export function bookReturn(pkg, M) {
   const vw = withIrr.reduce((s, d) => s + d.val, 0);
   if (!vw) return null;
   const irr = withIrr.reduce((s, d) => s + d.val * d.irr, 0) / vw;
-  const below = withIrr.filter((d) => d.irr < h).sort((a, b) => a.irr - b.irr);
+  const irr3 = withIrr.reduce((s, d) => s + d.val * d.irr3, 0) / vw;   // v1.8: el listón se compara con esta
+  const below = withIrr.filter((d) => d.irr3 < h).sort((a, b) => a.irr3 - b.irr3);
   const noIrr = M.pos.filter((d) => !isNum(d.irr) && d.val > 0);
-  return { irr, hurdle: h, market: pkg.hurdle && isNum(pkg.hurdle.m) ? pkg.hurdle.m : null, hurdleFromPkg: !!(pkg.hurdle && isNum(pkg.hurdle.h)),
+  return { irr, irr3, hurdle: h, market: pkg.hurdle && isNum(pkg.hurdle.m) ? pkg.hurdle.m : null, hurdleFromPkg: !!(pkg.hurdle && isNum(pkg.hurdle.h)),
     cover: M.totals.value > 0 ? vw / M.totals.value : null, below, belowW: M.totals.value > 0 ? below.reduce((s, d) => s + d.val, 0) / M.totals.value : null, noIrr };
 }
 

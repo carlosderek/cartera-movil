@@ -57,7 +57,7 @@ const dayPl = positions.reduce((s, p) => s + p.val * p.chg / (1 + p.chg), 0);
 const cash = [{ n: 'Cuenta broker', a: 8200 }, { n: 'Cuenta remunerada', a: 15000 }];
 const cashT = cash.reduce((s, c) => s + c.a, 0);
 const pkg = {
-  schema: 1, app: 'cartera-movil', appVersion: '14.72', generatedAt: new Date(Date.now() - 3 * 3600e3).toISOString(), clone: false,
+  schema: 1, app: 'cartera-movil', appVersion: '16.50', generatedAt: new Date(Date.now() - 3 * 3600e3).toISOString(), clone: false,
   totals: { value, invested, pl: value - invested, dayPl, dayPct: dayPl / (value - dayPl), cash: cashT, grand: value + cashT },
   positions, cash,
   ideas: [
@@ -114,7 +114,30 @@ pkg.divs = { ttm: 1842.6, n: 14, last: d(-9) };
   pkg.cycle.reg = { from: 'real', to: 'high', fromL: 'Activos reales', toL: 'Tipos reales altos', drawnL: 'Tipos reales altos', q: 2, need: 3, conf: false, confirm: '2027-04-15', infl3: 3.09, real: 2.2, tips: 2.9,
     src: 'curso', at: '2026-12-08', stale: false, probs: { high: 60, restr: 15, easy: 15, real: 10 }, win: ['Deep value', 'Calidad defensiva', 'Value'], lose: ['Compounders', 'REITs'], wWin: 0.46, wLose: 0.38,
     cancel: [{ t: 'Tipo real en el 1 % o menos', hit: false }, { t: 'Inflación media de 3 años en el 4 % o más', hit: false }] };
-}   // v1.4: dv en los escenarios, rev, keys y kpis en cada tesis; st, by, bear y bd en cada idea
+}
+// v1.8 (escritorio v16.50): atención, fin de año, catalizadores, liquidez en bolsa, resistencia y salidas del ciclo. Todo inventado.
+{
+  const P = (t) => pkg.positions.find((x) => x.t === t), y = String(new Date().getFullYear());
+  const wt = { ASML: 0.295, BP: 0.13, BTC: 0.142, MSFT: 0.166 };
+  const at = (t, tone, l, dd, more) => ({ id: P(t).id, t, w: wt[t], tone, l, d: dd, more: more || [] });
+  pkg.aten = { n: 4, off: 1, wait: 0, rows: [
+    at('ASML', 'neg', 'Fallo grave en la tesis', 'Ejemplo inventado: las probabilidades de los cuatro escenarios suman 110 %, no 100 %.', ['Posible cambio de historia', 'Peso superior al 10%']),
+    at('BP', 'neg', 'Tesis en riesgo', 'Tesis en riesgo: la deuda neta incumple dos trimestres seguidos.'),
+    at('BTC', 'amber', 'Peso superior al 10%', 'Pesa 14,2% de la cartera.'),
+    at('MSFT', 'pos', 'En objetivo o cerca', 'A un 6 % del escenario base.') ] };
+  pkg.close = { y, gp: -930.3, rend: 1720, pend: 640, prop: 1, cuota: 312, g: 14210, l: -1985.4, nG: 4, nL: 2, cad: [], sin: ['COBAS'] };
+  P('ASML').yc = { g: -1160.2, c: -940.1, df: 220.1, q: -178.6, w: 2, u: 0, ap: 0 }; P('BP').yc = { g: -825.2, c: -825.2, df: null, q: -156.8, w: 12, u: 0, ap: 1 };
+  P('MSFT').yc = { g: 5210, c: 5210, df: null, q: 1002, w: 12, u: 0, ap: 0 };
+  P('MSFT').liq = { eur: 8.4e9, days: 0, lv: 0, z: null, max: 8.4e9, on: d(-1) }; P('BP').liq = { eur: 96000, days: 7.4, lv: 1, z: [8, 60], max: 96000, on: d(-1) };
+  P('MSFT').th.cats = [{ t: 'Conferencia de desarrolladores', d: d(11) }, { t: 'Nueva capacidad de centros de datos', d: d(150), w: '1S 27' }]; P('ASML').th.cats = [{ t: 'Primer envío de la nueva máquina', d: d(-12), o: 1 }, { t: 'Relajación de las restricciones a China', d: d(260), e: 1 }];
+  P('MSFT').th.kpis[0].yy = ['+4 puntos frente a 1T 26', 1, null]; P('ASML').th.kpis[0].yy = ['+1,2 % frente a 3T 25', 1, '2T 26'];
+  pkg.ideas[0].liq = 2.4e6; pkg.ideas[1].liq = 18400;
+  pkg.stress = { cfg: { idx: 20, rate: 15, usd: 10, cry: 50 }, nb: 1, rows: [
+    { k: 'idx', p: -0.186, cov: 1, top: [['ASML', -0.31], ['MSFT', -0.2]] }, { k: 'rate', p: -0.032, cov: 1, top: [['BP', -0.15]] }, { k: 'usd', p: -0.041, cov: 1, top: [['MSFT', -0.1]] },
+    { k: 'cry', p: -0.071, cov: 1, top: [['BTC', -0.5]] }, { k: 'todo', p: -0.274, cov: 1, top: [['BTC', -0.5], ['ASML', -0.31]] }, { k: 'bear', p: -0.337, cov: 0.76, top: [['ASML', -0.45], ['BP', -0.3]] }] };
+  Object.assign(pkg.cycle, { R: 44, next: 5, nextLbl: 'Desaceleración', p: 0.15, out: { au: 1, now: [0.42, 0.21], stay: [2, 4], tie: null, ex: [{ to: 5, l: 'Desaceleración', m: 4, n: 7, p: 0.15, s: [0.18, 0.36] }, { to: 4, l: 'Goldilocks', m: 2, n: 6, p: 0.08, s: [0.61, 0.05] }] } });
+}
+// v1.4: dv en los escenarios, rev, keys y kpis en cada tesis; st, by, bear y bd en cada idea
 pkg.nav = []; pkg.bench = { name: 'Compuesto (auto)', rebalance: 'mensual', partial: false, s: [],
   legs: [{ k: 'ACWI', n: 'MSCI World (acciones grandes)', w: 0.62, y: ['URTH', 'ACWI'] }, { k: 'WSML', n: 'MSCI World Small Cap (pequeñas y medianas)', w: 0.08, y: ['WSML.L'] },
     { k: 'STOXX', n: 'MSCI World Value (fondos value)', w: 0.12, y: ['XDEV.DE', 'IWVL.L'] }, { k: 'BTC', n: 'Altcoins (pata cripto)', w: 0.18, y: null }] };

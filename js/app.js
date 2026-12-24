@@ -6,7 +6,7 @@ import * as V from './views.js';
 import * as Bio from './bio.js';
 import { ago, time, dateTime, setPriv } from './format.js';
 
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 const UI_KEY = 'cm_ui_v1';
 const QUOTE_EVERY = 5 * 60 * 1000, GIST_RECHECK = 30 * 60 * 1000;
 const $ = (s) => document.querySelector(s);
@@ -22,9 +22,19 @@ const S = {
   ui: Object.assign({ sort: 'val', dir: 'desc', filter: 'all', range: '1y', brange: '1y', dist: 'ty', q: '' },
     (() => { try { return JSON.parse(localStorage.getItem(UI_KEY) || '{}'); } catch (e) { return {}; } })(), { open: new Set() }),
 };
-const saveUi = () => { try { const u = S.ui; localStorage.setItem(UI_KEY, JSON.stringify({ sort: u.sort, dir: u.dir, filter: u.filter, priv: !!u.priv, range: u.range, brange: u.brange, dist: u.dist })); } catch (e) {} };
+const saveUi = () => { try { const u = S.ui; localStorage.setItem(UI_KEY, JSON.stringify({ sort: u.sort, dir: u.dir, filter: u.filter, priv: !!u.priv, range: u.range, brange: u.brange, dist: u.dist, theme: u.theme })); } catch (e) {} };
 if (S.cfg.privStart) S.ui.priv = true;
 setPriv(S.ui.priv);
+
+// v1.8: tema oscuro, claro o el del móvil. Las pantallas usan siempre las variables de color del CSS.
+const mqLight = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
+function applyTheme() {
+  const light = S.ui.theme === 'light' || (S.ui.theme === 'sys' && mqLight && mqLight.matches);
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = light ? '#f3f4f7' : '#0e1116';
+}
+applyTheme();
+if (mqLight && mqLight.addEventListener) mqLight.addEventListener('change', applyTheme);
 
 const quotes = createQuotes({ getCfg: () => S.cfg, onChange: () => schedule() });
 
@@ -59,7 +69,7 @@ function render(force) {
   }
   if (r.name === 'pos' && S.phase === 'ready') ensureHist(r.arg);
   let html;
-  if (r.name === 'ajustes' && S.phase !== 'boot') html = V.settings(S.cfg, statusInfo(), Bio.supported());
+  if (r.name === 'ajustes' && S.phase !== 'boot') html = V.settings(S.cfg, statusInfo(), Bio.supported(), S.ui.theme);
   else if (S.phase === 'setup') html = V.setup(S.cfg, S.msg);
   else if (S.phase === 'locked') html = V.locked(S.cfg, S.msg, !navigator.onLine && !!cachedEnvelope());
   else if (S.phase === 'loading' || S.phase === 'boot') html = V.loading(S.msg);
@@ -320,6 +330,7 @@ document.addEventListener('click', (ev) => {
     if (S.cfg.gate) S.cfg.pass = undefined;
     S.cfg.bio = undefined; S.cfg.gate = undefined; saveCfg(S.cfg); render(true);
   }
+  else if (d.theme) { S.ui.theme = d.theme; saveUi(); applyTheme(); t.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === t)); }   // sin repintar: se perdería lo escrito en el formulario
   else if (d.filter) { S.ui.filter = d.filter; saveUi(); render(true); }
   else if (d.range) { S.ui.range = d.range; saveUi(); render(true); }
   else if (d.brange) { S.ui.brange = d.brange; saveUi(); render(true); }
