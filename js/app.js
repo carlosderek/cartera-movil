@@ -6,7 +6,7 @@ import * as V from './views.js';
 import * as Bio from './bio.js';
 import { ago, time, dateTime, setPriv } from './format.js';
 
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.9.0';
 const UI_KEY = 'cm_ui_v1';
 const QUOTE_EVERY = 5 * 60 * 1000, GIST_RECHECK = 30 * 60 * 1000;
 const $ = (s) => document.querySelector(s);
@@ -22,7 +22,7 @@ const S = {
   ui: Object.assign({ sort: 'val', dir: 'desc', filter: 'all', range: '1y', brange: '1y', dist: 'ty', q: '' },
     (() => { try { return JSON.parse(localStorage.getItem(UI_KEY) || '{}'); } catch (e) { return {}; } })(), { open: new Set() }),
 };
-const saveUi = () => { try { const u = S.ui; localStorage.setItem(UI_KEY, JSON.stringify({ sort: u.sort, dir: u.dir, filter: u.filter, priv: !!u.priv, range: u.range, brange: u.brange, dist: u.dist, theme: u.theme })); } catch (e) {} };
+const saveUi = () => { try { const u = S.ui; localStorage.setItem(UI_KEY, JSON.stringify({ sort: u.sort, dir: u.dir, filter: u.filter, priv: !!u.priv, range: u.range, brange: u.brange, dist: u.dist, theme: u.theme, st: u.st })); } catch (e) {} };
 if (S.cfg.privStart) S.ui.priv = true;
 setPriv(S.ui.priv);
 
@@ -58,6 +58,7 @@ function render(force) {
   const changedView = key !== lastKey;
   lastKey = key;
 
+  if (changedView && r.name === 'pos') S.ui.ft = 'res';   // cada ficha empieza por su resumen
   if (S.pkg) { S.M = compute(S.pkg, quotes); S.alerts = alertsOf(S.pkg, S.M, quotes); }
   header();
   tabs(r.name);
@@ -80,6 +81,7 @@ function render(force) {
   else if (r.name === 'avisos') html = V.alerts(S);
   else html = V.summary(S);
   const y = window.scrollY;
+  if (html == null) html = '';
   v.innerHTML = html;
   if (changedView) window.scrollTo(0, 0); else if (window.scrollY !== y) window.scrollTo(0, y);
   const pw = v.querySelector('input[type=password][autofocus]');
@@ -108,7 +110,7 @@ function header() {
   if (!ready) { sub.textContent = ''; $('#notice').hidden = true; return; }
   const st = quotes.status;
   const q = st.running ? (st.waiting ? 'Precios ' + st.done + '/' + st.total + ' · esperando turno' : 'Precios ' + st.done + '/' + st.total + '…')
-    : st.lastAt ? 'Precios ' + time(st.lastAt) : (navigator.onLine ? 'Precios…' : 'Sin conexión');
+    : st.blocked ? 'Sin precios nuevos' : st.lastAt ? 'Precios ' + time(st.lastAt) : (navigator.onLine ? 'Precios…' : 'Sin conexión');
   sub.textContent = 'Escritorio ' + ago(S.pkg.generatedAt) + ' · ' + q;
   $('#b-refresh').classList.toggle('spinning', st.running);
   const n = $('#notice');
@@ -336,6 +338,16 @@ document.addEventListener('click', (ev) => {
   else if (d.brange) { S.ui.brange = d.brange; saveUi(); render(true); }
   else if (d.dist) { S.ui.dist = d.dist; saveUi(); render(true); }
   else if (t.id === 'sortdir') { S.ui.dir = S.ui.dir === 'asc' ? 'desc' : 'asc'; saveUi(); render(true); }
+  else if (d.sub) {   // apartados del Resumen y de la ficha: se cambia sin perder de vista la barra
+    const [k, val] = d.sub.split(':'); S.ui[k] = val; if (k === 'st') saveUi();
+    render(true);
+    const bar = document.querySelector('.subtabs');
+    if (bar) {   // la barra es fija: su sitio de verdad se saca de la tarjeta que la sigue
+      const y = Math.max(0, bar.nextElementSibling.getBoundingClientRect().top + window.scrollY - bar.offsetHeight - document.querySelector('.top').offsetHeight - 4);
+      if (d.go || window.scrollY > y) window.scrollTo(0, y);
+      const on = bar.querySelector('.on'); if (on) bar.scrollLeft = Math.max(0, on.offsetLeft - 40);
+    }
+  }
   else if (d.fold) { const k = d.fold; S.ui.open.has(k) ? S.ui.open.delete(k) : S.ui.open.add(k); render(true); }
   else if (t.id === 'b-lock') lock();
   else if (t.id === 'b-forget') {

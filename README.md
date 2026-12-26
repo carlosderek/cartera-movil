@@ -33,6 +33,7 @@ La rentabilidad esperada frente a tu listón y los dividendos necesitan el escri
 La tesis en breve, el historial de los KPI, el recorrido hasta el base, el bloque fiscal y lo corrido de las ideas necesitan el escritorio v14.09 o posterior.
 De dónde sale tu resultado, los fallos graves, la revisión contable y el régimen de fondo necesitan el escritorio v14.72 o posterior.
 Qué requiere tu atención, el fin de año, los catalizadores, la liquidez en bolsa, la prueba de resistencia y las salidas del ciclo necesitan el escritorio v16.50 o posterior.
+Las cuatro preguntas de la tesis, los riesgos, «Qué te toca hacer», la guía, los dividendos cobrados, los plazos de Hacienda y el riesgo conjunto necesitan el escritorio v18.10 o posterior.
 
 ## Precios
 

@@ -109,7 +109,7 @@ export async function decryptEnvelope(env, pass) {
   pkg.positions.forEach((p) => {
     p.th = p.th || {}; p.q = p.q || {};
     // schema 3: revisión del modelo, claves de valoración y KPI críticos (pueden faltar)
-    ['rev', 'keys', 'kpis', 'cats'].forEach((k) => { if (!Array.isArray(p.th[k])) p.th[k] = []; });
+    ['rev', 'keys', 'kpis', 'cats', 'how', 'cond', 'ask', 'aft', 'gr'].forEach((k) => { if (!Array.isArray(p.th[k])) p.th[k] = []; });
   });
   // schema 2: series para las gráficas (pueden faltar)
   const ser = (a) => (Array.isArray(a) ? a.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && x[1] > 0) : null);

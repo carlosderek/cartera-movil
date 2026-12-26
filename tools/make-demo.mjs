@@ -57,7 +57,7 @@ const dayPl = positions.reduce((s, p) => s + p.val * p.chg / (1 + p.chg), 0);
 const cash = [{ n: 'Cuenta broker', a: 8200 }, { n: 'Cuenta remunerada', a: 15000 }];
 const cashT = cash.reduce((s, c) => s + c.a, 0);
 const pkg = {
-  schema: 1, app: 'cartera-movil', appVersion: '16.50', generatedAt: new Date(Date.now() - 3 * 3600e3).toISOString(), clone: false,
+  schema: 1, app: 'cartera-movil', appVersion: '18.10', generatedAt: new Date(Date.now() - 3 * 3600e3).toISOString(), clone: false,
   totals: { value, invested, pl: value - invested, dayPl, dayPct: dayPl / (value - dayPl), cash: cashT, grand: value + cashT },
   positions, cash,
   ideas: [
@@ -136,6 +136,40 @@ pkg.divs = { ttm: 1842.6, n: 14, last: d(-9) };
     { k: 'idx', p: -0.186, cov: 1, top: [['ASML', -0.31], ['MSFT', -0.2]] }, { k: 'rate', p: -0.032, cov: 1, top: [['BP', -0.15]] }, { k: 'usd', p: -0.041, cov: 1, top: [['MSFT', -0.1]] },
     { k: 'cry', p: -0.071, cov: 1, top: [['BTC', -0.5]] }, { k: 'todo', p: -0.274, cov: 1, top: [['BTC', -0.5], ['ASML', -0.31]] }, { k: 'bear', p: -0.337, cov: 0.76, top: [['ASML', -0.45], ['BP', -0.3]] }] };
   Object.assign(pkg.cycle, { R: 44, next: 5, nextLbl: 'Desaceleración', p: 0.15, out: { au: 1, now: [0.42, 0.21], stay: [2, 4], tie: null, ex: [{ to: 5, l: 'Desaceleración', m: 4, n: 7, p: 0.15, s: [0.18, 0.36] }, { to: 4, l: 'Goldilocks', m: 2, n: 6, p: 0.08, s: [0.61, 0.05] }] } });
+}
+// v1.9 (escritorio v18.10): lectura de la tesis, riesgos, condiciones, guía, preguntas, dividendos cobrados, plazos y riesgo conjunto. Todo inventado.
+{
+  const P = (t) => pkg.positions.find((x) => x.t === t), y = new Date().getFullYear();
+  const how = (b, s, x) => [{ k: 'biz', v: b[0], s: b[1], t: b[2] }, { k: 'sto', v: s[0], s: s[1], t: s[2] }, { k: 'dat', v: x[0], s: x[1], t: x[2] }];
+  Object.assign(P('MSFT').th, {
+    how: how(['82 · Mejora', '5 hechos a favor y 1 en contra', 'pos'], ['Sin cambio claro', 'sin señales', 'dim'], ['Sin avisos', 'Contabilidad: sin hallazgos relevantes en lo leído', 'pos']),
+    cond: [{ t: 'Azure crece por encima del 20 % los próximos cuatro trimestres', s: 'cumple', n: 'pos', d: 'último, 31 % (1T 27) · umbral ≥ 20 %' }, { t: 'El margen operativo se mantiene por encima del 40 % pese al capex', s: 'cumple', n: 'pos', d: 'último, 44,6 % (1T 27) · umbral ≥ 40 %' }, { t: 'Copilot llega al 10 % de los puestos de Office antes de 2028', s: 'aún no toca', n: 'dim', d: 'como tarde el 31 dic 2027' }],
+    rk: { l: 'No ha ocurrido ninguno de los 3 riesgos. Uno invalidaría la tesis si ocurre: «La inversión en IA no se rentabiliza».', it: [
+      { t: 'La inversión en IA no se rentabiliza', g: 'quiet', s: 'quiet', k: 1, pr: '25 %', kpi: 'Margen operativo: cumple' }, { t: 'Regulación de la nube en Europa', g: 'quiet', s: 'quiet', pr: '30 %' }, { t: 'Depreciación más alta por el capex', g: 'quiet', s: 'quiet', pr: '40 %' }] },
+    catS: { l: '1 de 3 se ha cumplido y suma 4 puntos. Lo próximo es «Conferencia de desarrolladores».', h: null, dn: [{ t: 'Renovación del acuerdo con OpenAI', ok: 1, d: d(-60), p: 4 }] },
+    ask: ['¿Qué parte del capex de este año se puede frenar si la demanda baja?', '¿Cuántos puestos de Copilot son de pago y cuántos de prueba?'], askN: 6 });
+  Object.assign(P('ASML').th, {
+    how: how(['58 · Estable', '3 hechos a favor y 2 en contra', 'neutral'], ['En duda', '2 señales débiles', 'amb'], ['1 fallo grave', 'Contabilidad: cuentas utilizables, con ajustes', 'neg']),
+    cond: [{ t: 'Pedidos netos por encima de 3.000 M al trimestre', s: 'incumple', n: 'neg', d: 'último, 2.630 M (3T 26) · umbral ≥ 3.000 M' }, { t: 'China por debajo del 25 % de las ventas sin hundir el margen' }],
+    rk: { l: '1 de 4 riesgos ya ha ocurrido y resta 4 puntos. Da señales un riesgo que invalidaría la tesis: «Los clientes aplazan la próxima máquina».', it: [
+      { t: 'Restricciones de exportación a China', g: 'hit', s: 'hit', p: 4 }, { t: 'Los clientes aplazan la próxima máquina', g: 'sig', s: 'sig', c: 'a', k: 1, pr: '30 %', kpi: 'Pedidos netos: incumple', sl: 'a 370 M' },
+      { t: 'Ciclo de memoria más largo', g: 'sig', s: 'sig', c: 'a', pr: '35 %', kpi: 'Pedidos netos: incumple' }, { t: 'Un rival chino con máquina propia', g: 'quiet', s: 'quiet', pr: '10 %' }] },
+    catS: { l: '1 de 3 ha fallado y resta 5 puntos.', h: 'Toda la subida del escenario base depende de que el mercado pague un múltiplo mayor, y ningún catalizador de la tesis lo explica.', dn: [{ t: 'Pedido grande de memoria en el tercer trimestre', ok: 0, d: d(-45), p: -5 }] },
+    todo: { d: [{ t: 'Hay señales de que la historia puede haber cambiado y no las has revisado.', f: 'Registra la revisión: si la historia ha cambiado, si la comprarías hoy y qué decides.' }], f: 3, g: 1, k: [{ t: 'KPI crítico sin actualizar', d: 'Los resultados salieron hace 40 días y faltan los pedidos netos.' }] },
+    gr: [{ m: 'Ventas', y, n: 9, v: 21800, u: 'M', c: 'EUR', pct: 0.69, it: [['baja', 30000, 0, 0.128, 0.04], ['media', 31500, 0, 0.335, 0.12], ['alta', 33000, 0, 0.541, 0.21]] }],
+    why: { a: 980, b: 900, d: d(-40), tot: -0.0816, st: [['EBIT', -0.11], ['Múltiplo', 0.02], ['Acciones', 0.01]], m: 0 }, aft: [{ d: d(-12), t: 'Primer envío de la nueva máquina' }] });
+  P('ASML').th.kpis.push({ n: 'Margen bruto de la nueva máquina', op: '>=', th: 45, v: null, u: '%', per: null, ok: 'sin_dato', so: { w: 'con los resultados del 4T', v: 38, p: '3T 26' } });
+  Object.assign(P('BP').th, { how: how(['35 · En riesgo', '1 hecho a favor y 4 en contra', 'neg'], ['Puede haber cambiado', '2 señales fuertes', 'neg'], ['Sin avisos', 'la revisión automática no ve incoherencias', 'pos']) });
+  if (P('BP').th.sc.bear) P('BP').th.sc.bear = { ...P('BP').th.sc.bear, p: 0, dv: 0 };   // perderlo todo también cuenta
+  Object.assign(P('BP').th.sell[0], { st: 'cerca', n: 'amb', g: 'le falta un 8 %' });
+  P('MSFT').dg = { e: 612.4, y: 158.2 }; P('ITX').dg = { e: 1480.5, y: 520 }; P('BP').dg = { e: 903.1, y: 402.6 };
+  const Y = y + 1;
+  pkg.tdates = [{ k: 'Ventas', t: 'Último día para que una venta cuente en ' + y, d: 'Cuenta la fecha de la operación.', i: y + '-12-31', f: y + '-12-31' },
+    { k: '720 y 721', t: 'Comprueba si te obligan', d: 'Bienes en el extranjero a 31 de diciembre de ' + y + '.', i: Y + '-01-01', f: Y + '-03-31' }, { k: 'Renta', t: 'Declaración de ' + y, d: 'Por internet, hasta el 30 de junio de ' + Y + '.', i: Y + '-04-06', f: Y + '-06-30', nc: 1 }];
+  pkg.stress.rk = { n: 6, eq: 5.1, a: ['ASML', 0.295], c5: 0.94, ne: 2.8, cov: 0.92, g: { t: ['ASML', 'MSFT'], n: 2, w: 0.461 }, rc: ['ASML', 0.41] };
+  const sg = (l, ok, v, th, g, mv) => ({ l, ok, v, th, g, mv });
+  pkg.cycle.out.ex[0].sig = [sg('PMI de China < 50', 1, '49,4', '< 50', '0,6', 'pierde margen'), sg('Pedidos ISM < 52', 0, '56,9', '< 52', '4,9', 'se aleja'), sg('Escaneo adelantado en alerta', 0)];
+  pkg.cycle.out.ex[1].sig = [sg('Inflación a la baja', 0, '3,1 %', '< 2,5 %', '0,6', 'se acerca'), sg('Bajadas de tipos descontadas', null)];
 }
 // v1.4: dv en los escenarios, rev, keys y kpis en cada tesis; st, by, bear y bd en cada idea
 pkg.nav = []; pkg.bench = { name: 'Compuesto (auto)', rebalance: 'mensual', partial: false, s: [],

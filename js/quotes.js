@@ -45,7 +45,7 @@ const isUS = (sym) => !!sym && !/\.[A-Za-z]{1,3}$/.test(sym) && !/[=^]/.test(sym
 export function createQuotes({ getCfg, onChange }) {
   const live = {};            // clave → { px, chg, cur, src, at }
   const fx = { live: {}, at: 0, src: null, err: null };
-  const status = { running: false, total: 0, done: 0, failed: [], lastAt: 0, waiting: false };
+  const status = { running: false, total: 0, done: 0, failed: [], lastAt: 0, waiting: false, blocked: false };   // blocked: el intermediario rechaza las consultas (401 o 403)
   let gen = 0, proxyHits = [], tdLastAt = 0;
   const changed = () => { try { onChange(); } catch (e) {} };
 
@@ -53,12 +53,13 @@ export function createQuotes({ getCfg, onChange }) {
   // g = generación del refresco (se abandona si empieza otro); null = petición suelta, no se cancela.
   // Si el intermediario responde 429 (límite por minuto), espera a la siguiente ventana y lo intenta una vez más.
   async function proxyText(url, g) {
+    if (status.blocked) return null;   // v1.9: si nos ha rechazado, no se insiste hasta la siguiente actualización
     const tpl = (getCfg().proxy || '').trim() || DEFAULT_PROXY;
     const target = tpl.includes('{urlenc}') ? tpl.replace('{urlenc}', encodeURIComponent(url))
       : tpl.includes('{url}') ? tpl.replace('{url}', url) : tpl + url;
     for (let attempt = 0; attempt < 2; attempt++) {
       for (;;) {
-        if (g != null && g !== gen) return null;
+        if ((g != null && g !== gen) || status.blocked) return null;
         const now = Date.now();
         proxyHits = proxyHits.filter((t) => now - t < 60000);
         if (proxyHits.length < PROXY_PER_MIN) break;
@@ -70,6 +71,7 @@ export function createQuotes({ getCfg, onChange }) {
       try {
         const r = await fetch(target, { cache: 'no-store', signal: withTimeout(12000) });
         if (r.status === 429) { proxyHits = Array(PROXY_PER_MIN).fill(Date.now()); continue; }
+        if (r.status === 401 || r.status === 403) { status.blocked = true; changed(); return null; }
         if (!r.ok) return null;
         return await r.text();
       } catch (e) { return null; }
@@ -197,7 +199,7 @@ export function createQuotes({ getCfg, onChange }) {
     const items = [];
     pkg.positions.forEach((p) => items.push({ key: 'p:' + p.id, ty: p.ty, y: (p.q && p.q.y) || p.t, cg: p.q && p.q.cg, isin: p.q && p.q.isin, cur: p.cur, ref: p.px, refCur: p.cur }));
     pkg.ideas.forEach((i) => { if (i.q && i.q.y) items.push({ key: 'i:' + i.t, ty: 'Acción', y: i.q.y, cur: i.cur, ref: i.px, refCur: i.cur, idea: true }); });
-    status.running = true; status.total = items.length; status.done = 0; status.failed = []; changed();
+    status.running = true; status.total = items.length; status.done = 0; status.failed = []; status.blocked = false; changed();
 
     const curs = [];
     pkg.positions.forEach((p) => { curs.push(p.cur); if (p.th && p.th.cur) curs.push(p.th.cur); });

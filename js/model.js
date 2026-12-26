@@ -27,7 +27,7 @@ export function makeRates(pkg, fx) {
 // Con menos de tres meses por delante no se anualiza: el resultado no dice nada.
 export function irrOf(target, dv, dateStr, pxNow) {
   const n = daysUntil(dateStr);
-  if (!(isNum(target) && target > 0 && pxNow > 0 && n != null && n >= 90)) return null;
+  if (!(isNum(target) && target >= 0 && pxNow > 0 && n != null && n >= 90)) return null;
   return Math.pow((target + (isNum(dv) ? dv : 0)) / pxNow, 365.25 / n) - 1;
 }
 
@@ -41,6 +41,44 @@ export function irr3Of(irr, target, dv, dateStr, pxNow, dy) {
   if (y >= CMP_YEARS) return irr;
   const own = isNum(dv) && dv > 0, k = own ? dy * (CMP_YEARS - y) / CMP_YEARS : dy;
   return Math.min(irr, Math.pow((target + (own ? dv : 0)) / pxNow, 1 / CMP_YEARS) - 1 + k);
+}
+
+// v1.9: lectura de los escenarios con el precio de ahora (mismas reglas que TesisV2.scenarioIRR y scenarioRead del escritorio v16.80).
+// Un escenario a cero es perderlo todo: cuenta, y no se le supone dividendo.
+const SCK = ['bear', 'conservative', 'base', 'bull'];
+export function scenRead(sc, px, dy, fix) {
+  if (!sc || !sc.base || !(px > 0)) return null;
+  const L = SCK.filter((k) => sc[k] && isNum(sc[k].p)).map((k) => {
+    const s = sc[k], own = s.dv > 0 || s.p === 0, dv = s.dv > 0 ? s.dv : 0, n = daysUntil(s.d), y = n == null ? null : n / 365.25;
+    const i0 = irrOf(s.p, dv, s.d, px), irr = i0 == null ? null : i0 + (own ? 0 : dy);
+    const irr3 = irr == null ? null : fix || y >= CMP_YEARS ? irr : Math.pow((s.p + dv) / px, 1 / CMP_YEARS) - 1 + (s.p === 0 ? 0 : own ? dy * (CMP_YEARS - y) / CMP_YEARS : dy);
+    const pr = isNum(s.pr) ? (s.pr > 1 ? s.pr / 100 : s.pr) : null;
+    return { k, p: s.p, dv, own, y, irr, irr3, pr, tot: own ? (s.p + dv) / px - 1 : irr != null && dy ? Math.pow(1 + irr, y) - 1 : s.p / px - 1 };
+  });
+  const out = { L, base: L.find((x) => x.k === 'base'), bear: L.find((x) => x.k === 'bear') || null, own: false };
+  const w = L.filter((x) => x.pr > 0), sum = w.reduce((a, x) => a + x.pr, 0);
+  if (w.length >= 2 && Math.abs(sum - 1) <= 0.02) {
+    out.own = true;
+    const side = (f) => { const a = w.filter(f), pr = a.reduce((t, x) => t + x.pr, 0); return pr > 0 ? { pr, avg: a.reduce((t, x) => t + x.pr * x.tot, 0) / pr } : null; };
+    out.win = side((x) => x.tot >= 0); out.lose = side((x) => x.tot < 0); out.ev = w.reduce((t, x) => t + x.pr * x.tot, 0);
+    if (w.every((x) => x.irr != null)) { out.w = w; out.irrW = w.reduce((t, x) => t + x.pr * x.irr, 0); out.irrW3 = Math.min(out.irrW, w.reduce((t, x) => t + x.pr * x.irr3, 0)); }
+  }
+  return out;
+}
+// Precio al que los escenarios dan tu listón, todos con su probabilidad; y hasta qué probabilidad del negativo aguanta la tesis
+export function priceFor(R, dy, h) {
+  if (!R || !R.w) return null;
+  const at = (x) => R.w.reduce((a, o) => a + o.pr * (Math.pow((o.p + o.dv) / x, 1 / o.y) - 1 + (o.own ? 0 : dy)), 0) - h;
+  let lo = 1e-6, hi = 1e9;
+  if (!(at(lo) > 0 && at(hi) < 0)) return null;
+  for (let i = 0; i < 90; i++) { const m = Math.sqrt(lo * hi); if (at(m) > 0) lo = m; else hi = m; }
+  return Math.sqrt(lo * hi);
+}
+export function bearLimit(R, h) {
+  const b = R && R.w && R.w.find((x) => x.k === 'bear'), oth = b ? R.w.filter((x) => x !== b) : [], so = oth.reduce((t, x) => t + x.pr, 0);
+  if (!b || !(so > 0)) return null;
+  const A = oth.reduce((t, x) => t + x.pr * x.irr, 0) / so;
+  return A <= h ? 0 : b.irr >= h ? 1 : (A - h) / (A - b.irr);
 }
 
 export function compute(pkg, quotes) {
@@ -86,16 +124,14 @@ export function compute(pkg, quotes) {
     // v1.8: si el escenario no trae sus dividendos, se suma la rentabilidad por dividendo de hoy (como el escritorio)
     const dy = p.div && isNum(p.div.a) && pxCur > 0 && (!p.div.cur || normCur(p.div.cur) === normCur(p.cur)) && p.div.a / pxCur < 0.25 ? p.div.a / pxCur : 0;
     const irrB = sc.base ? irrOf(sc.base.p, sc.base.dv, sc.base.d, pxTh) : null, irr = irrB == null ? null : irrB + (sc.base.dv > 0 ? 0 : dy);
-    let sw = 0, sp = 0;
-    ['bear', 'conservative', 'base', 'bull'].forEach((k) => { const s = sc[k]; if (!s || !isNum(s.p)) return; const pr = isNum(s.pr) ? (s.pr > 1 ? s.pr / 100 : s.pr) : null; if (pr > 0) { sw += pr; sp += pr * (s.p + (isNum(s.dv) ? s.dv : 0)); } });
-    const irrW = sw > 0.98 && sw < 1.02 && sc.base ? irrOf(sp / sw, 0, sc.base.d, pxTh) : null;
     // v1.8: con un mínimo de 3 años, para comparar tesis con plazos distintos (los arbitrajes conservan el suyo)
     const fix = !!(p.th && p.th.fix);
+    const read = scenRead(sc, pxTh, dy, fix), irrW = read && isNum(read.irrW) ? read.irrW : null;
     const irr3 = !sc.base ? null : fix ? irr : irr3Of(irr, sc.base.p, sc.base.dv, sc.base.d, pxTh, dy);
     // v1.5: dónde está el precio de ahora frente a los escenarios (en la moneda de la tesis)
     const bear = sc.bear && isNum(sc.bear.p) ? sc.bear.p : null, baseP = isNum(base) ? base : null;
     const zone = isNum(pxTh) && pxTh > 0 ? (bear != null && pxTh < bear ? 'bear' : baseP != null && pxTh >= baseP ? 'base' : null) : null;
-    return { p, px, cur, chg, today, isLive, pot, irr, irr3, irrW, down: bear != null && pxTh > 0 ? bear / pxTh - 1 : null, vsBuy, pxTh, zone, src: isLive ? q.src : 'Escritorio', at: isLive ? q.at : Date.parse(pkg.generatedAt), val, dayPl: dpl, pl, plPct, priceIn, w: 0 };
+    return { p, px, cur, chg, today, isLive, pot, irr, irr3, irrW, read, dy, down: bear != null && pxTh > 0 ? bear / pxTh - 1 : null, vsBuy, pxTh, zone, src: isLive ? q.src : 'Escritorio', at: isLive ? q.at : Date.parse(pkg.generatedAt), val, dayPl: dpl, pl, plPct, priceIn, w: 0 };
   });
   pos.forEach((d) => { d.w = value > 0 ? d.val / value : null; });
 
@@ -131,12 +167,19 @@ export function compute(pkg, quotes) {
   };
 }
 
+// ---------- v1.9: plazos de Hacienda (del escritorio) ----------
+// n = días hasta la fecha que manda: la de apertura si aún no se ha abierto; si no, la de cierre
+export function taxDates(pkg) {
+  return (pkg.tdates || []).map((x) => { const a = daysUntil(x.i), b = daysUntil(x.f), open = a <= 0 && x.i !== x.f; return { ...x, open, n: open ? b : a, end: b, at: open ? x.f : x.i }; }).filter((x) => x.end != null && x.end >= 0).sort((a, b) => a.n - b.n);
+}
+
 // ---------- avisos agregados ----------
 export function alertsOf(pkg, M, quotes) {
-  const out = { data: [], live: [], grave: [], sell: [], thesis: [], review: [], ideas: [], ideasBlocked: [], dates: [], later: [] };
+  const out = { data: [], live: [], grave: [], sell: [], thesis: [], review: [], decide: [], tax: [], ideas: [], ideasBlocked: [], dates: [], later: [] };
   if (pkg.clone) out.data.push({ s: 'high', t: 'Datos del clon de pruebas', d: 'Este paquete lo subió el clon de pruebas del escritorio, no la app real.' });
   const age = (Date.now() - Date.parse(pkg.generatedAt)) / 86400000;
   if (age >= 2) out.data.push({ s: age >= 7 ? 'high' : 'med', t: 'Datos del escritorio de hace ' + Math.floor(age) + ' días', d: 'Nota de salud, avisos, escenarios y ciclo valen a esa fecha. Abre la app de escritorio para que suba una copia nueva.' });
+  if (quotes.status && quotes.status.blocked) out.data.push({ s: 'med', t: 'El servicio de precios ha rechazado esta conexión', d: 'El intermediario por el que pasan Yahoo y los fondos no acepta consultas desde esta red. Prueba con los datos móviles en lugar del wifi. Para no depender de él, pon tu propio intermediario en Ajustes. Las acciones de EE. UU. con clave de Twelve Data y las criptos no pasan por ahí.' });
   if (M.fxFallback.length) out.data.push({ s: 'med', t: 'Cambio de divisa del escritorio', d: 'No se pudo obtener el cambio actual de ' + M.fxFallback.join(', ') + '; se usa el del paquete.' });
   const st = quotes.status;
   if (!st.running && st.lastAt && M.nPos - M.nLive > 0) {
@@ -152,6 +195,7 @@ export function alertsOf(pkg, M, quotes) {
     (th.avisos || []).forEach((a) => out.thesis.push({ p, a }));
     // v1.7: los fallos graves (cambian la conclusión de la tesis) van aparte y cuentan como importantes
     (th.rev || []).forEach((r) => { if (r.g) out.grave.push({ p, r }); else if (r.l === 'w') out.review.push({ p, r }); });   // los informativos, en la ficha
+    if (th.todo && th.todo.d && th.todo.d.length) out.decide.push({ p, d: th.todo.d });   // v1.9: lo que te toca decidir
     (th.ev || []).forEach((e) => { const n = daysUntil(e.d); if (n != null && n >= 0) (n <= 14 ? out.dates : out.later).push({ p, d: e.d, n, k: e.k, t: e.t, ok: e.ok }); });
     const ne = daysUntil(th.nextE);
     if (ne != null && ne >= 0 && !(th.ev || []).some((e) => e.d === th.nextE)) (ne <= 14 ? out.dates : out.later).push({ p, d: th.nextE, n: ne, k: 'Resultados', t: '', ok: null });
@@ -163,6 +207,7 @@ export function alertsOf(pkg, M, quotes) {
   out.thesis.sort((a, b) => (a.a.s === b.a.s ? 0 : a.a.s === 'high' ? -1 : 1));
   out.dates.sort((a, b) => a.n - b.n);
   out.later.sort((a, b) => a.n - b.n);
+  out.tax = taxDates(pkg).filter((x) => x.n <= 30);
   out.ideas = M.ideas.filter((x) => x.hit && !x.blocked);
   out.ideasBlocked = M.ideas.filter((x) => x.hit && x.blocked);
   // Bajo el negativo es una decisión (tesis rota u oportunidad): cuenta como importante. Alcanzar el base, no.

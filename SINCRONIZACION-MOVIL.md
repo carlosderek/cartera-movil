@@ -218,6 +218,30 @@ cycle.out: { au, now: [ganan, pierden], stay: [señales cumplidas, conocidas], t
 - La variación del día es la oficial de Yahoo; si falta, contra el cierre anterior declarado. Con un hueco en la serie no se da cifra.
 - El móvil 1.7 ignora estos campos, y el 1.8 funciona con paquetes anteriores sin enseñar esas tarjetas.
 
+### Añadido en el escritorio v18.10 (móvil 1.9), sin cambiar de `schema`
+
+```
+positions[].th.how: [{ k ('biz' | 'sto' | 'dat'), v, s, t ('pos' | 'neg' | 'amb' | 'dim') }] — «Cómo está la tesis hoy»; la pregunta del precio la responde el móvil
+positions[].th.rk: { l (frase), it: [{ t, g ('hit' | 'sig' | 'quiet' | 'off'), s, c (racimo: misma causa), p (puntos que resta), w (por qué no resta),
+                     k (1 = invalidaría la tesis), pr, kpi, sl (criterio de venta) }] } | null
+positions[].th.cond: [{ t, s (estado), n (tono), d (dato y umbral) }] — «Qué tiene que pasar»
+positions[].th.catS: { l, h (de qué depende la subida), dn: [{ t, ok, d, p }] } | null
+positions[].th.todo: { d: [{ t, f }] (decides tú), f (datos por corregir), g (graves), k: [{ t, d }] } | null
+positions[].th.gr: [{ m, y, n (meses), v, u, c, pct, it: [[parte, guía, cumplida, ritmo frente al que lleva, frente al año anterior]] }]
+positions[].th.why: { a, b, d, tot, st: [[causa, fracción]], m (1 = casi todo es múltiplo) } | null
+positions[].th.ask: [preguntas], th.askN (cuántas hay); th.aft: [{ d, t }] (fechas pasadas después del modelo)
+positions[].th.kpis[].so: { w (cuándo se juzga), v, p } — «aún no toca»; .go: { v, op, pct } — meta en cripto
+positions[].th.sell[].st | n | g: estado, tono y cuánto falta
+positions[].dg: { e (EUR cobrados por los títulos que siguen, brutos), y (último año) } | null
+tdates: [{ k, t, d, i (se abre), f (acaba), nc (1 = día sin confirmar) }] — plazos de Hacienda, próximos 200 días
+stress.rk: { n, eq, a: [ticker, peso], c5, ne, cov, g: { t, n, w }, rc: [ticker, parte] } | null
+cycle.out.ex[].sig: [{ l, ok (1 | 0 | null), v, th, g (cuánto falta), mv }]
+```
+
+- Los precios de los escenarios son los de la ficha: si editas uno, manda sobre el de la tesis. Un escenario a 0 se envía y cuenta como perderlo todo.
+- El móvil calcula con el precio de ahora las probabilidades de ganar y perder, el precio que da el listón y hasta qué probabilidad del negativo aguanta la tesis (mismas reglas que `TesisV2.scenarioRead`).
+- El móvil 1.8 ignora estos campos, y el 1.9 funciona con paquetes anteriores sin enseñar esas tarjetas.
+
 ## Qué calcula el móvil y qué no
 
 - **Calcula** con los precios que descarga: valor de cada posición (`sh × precio × tipo de cambio`),

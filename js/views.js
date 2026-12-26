@@ -1,10 +1,10 @@
 // views.js — Las pantallas. Cada función devuelve HTML; app.js engancha los eventos por delegación.
 import { eur, signedEur, pct, num, price, cls, date, dateTime, daysUntil, esc, paras, isNum, time, secret } from './format.js';
 import { DEFAULT_PROXY } from './data.js';
-import { DIST, RANGES, distribution, histSeries, vsBench, bookReturn, dividends, resultSplit } from './model.js';
+import { DIST, RANGES, distribution, histSeries, vsBench, bookReturn, dividends, resultSplit, taxDates, priceFor, bearLimit } from './model.js';
 
-const SCN = [['bear', 'Bajista'], ['conservative', 'Conservador'], ['base', 'Base'], ['bull', 'Alcista']];
-const SCN_SHORT = { bear: 'baj.', conservative: 'cons.', base: 'base', bull: 'alc.' };
+const SCN = [['bear', 'Negativo'], ['conservative', 'Conservador'], ['base', 'Base'], ['bull', 'Optimista']];
+const SCN_SHORT = { bear: 'neg.', conservative: 'cons.', base: 'base', bull: 'opt.' };
 const TY = { all: 'Todas', 'Acción': 'Acciones', Cripto: 'Cripto', Fondo: 'Fondos' };
 export const SORTS = [
   ['val', 'Valor'], ['chg', 'Día %'], ['dayPl', 'Día €'], ['plPct', 'Ganancia %'], ['pl', 'Ganancia €'],
@@ -162,6 +162,14 @@ function divCard(S) {
     '<p class="foot">La renta estimada sale del dividendo que recoge cada tesis (' + D.n + (D.n === 1 ? ' posición' : ' posiciones') + '), al cambio de ahora y sin retenciones; las posiciones sin ese dato no cuentan. Los cobrados son los que tiene registrados el escritorio, ya en euros.</p></section>';
 }
 
+// v1.9: plazos de Hacienda (escritorio v17.30)
+const taxWhen = (x) => (x.nc && !x.open ? 'se abre en abril, día sin confirmar' : (x.i === x.f ? '' : x.open ? 'acaba ' : 'se abre ') + (x.n === 0 ? 'hoy' : x.n === 1 ? 'mañana' : 'en ' + x.n + ' días'));
+const taxRow = (x) => '<div class="date-row"><div class="date-d"><b>' + (x.nc && !x.open ? '¿abril?' : date(x.at)) + '</b><small>' + taxWhen(x) + '</small></div><div><b>' + esc(x.k) + ' · ' + esc(x.t) + '</b>' + (x.d ? '<p>' + esc(x.d) + '</p>' : '') + '</div></div>';
+function taxDatesBlock(S) {
+  const L = taxDates(S.pkg);
+  return L.length ? '<h3>Plazos de Hacienda</h3>' + L.map(taxRow).join('') : '';
+}
+
 // v1.8: fin de año (escritorio v15.80): qué ganancia o pérdida lleva dentro cada posición para Hacienda y su efecto en la cuota
 function closeBlock(S, C, yl) {
   const left = Math.max(0, daysUntil(C.y + '-12-31')), open = S.ui.open.has('tax'), now = new Date();
@@ -199,6 +207,7 @@ function taxCard(S) {
       '<div><span>Pérdidas diferidas</span><b class="' + (X.def > 0 ? 'down' : '') + '">' + (X.def > 0 ? eur(X.def) : '—') + '</b><small class="muted">regla de recompra</small></div></div>' : '') +
     (C ? closeBlock(S, C, yl) : losers.length ? '<h3>En pérdida con el precio de ahora · ' + signedEur(lat) + '</h3>' + (open ? losers : losers.slice(0, 5)).map(row).join('') +
       (losers.length > 5 ? '<button class="fold sub' + (open ? ' open' : '') + '" data-fold="tax"><h3>' + (open ? 'Ver menos' : 'Ver las ' + losers.length) + '</h3>' + chev + '</button>' : '') : '') +
+    taxDatesBlock(S) +
     (X && X.top && X.top.length ? '<button class="fold sub' + (openS ? ' open' : '') + '" data-fold="taxs"><h3>Ventas del año que más pesan</h3>' + chev + '</button>' +
       (openS ? X.top.map((l) => '<div class="kv"><span>' + esc(l.t) + ' <small class="muted">' + date(l.d) + (l.df ? ' · ' + eur(l.df) + ' diferidos' : '') + '</small></span><b class="' + cls(l.v) + '">' + signedEur(l.v) + '</b></div>').join('') : '') : '') +
     (X && X.pend && X.pend.length ? '<p class="hint">Pérdidas diferidas que entrarán cuando vendas: ' + X.pend.map((x) => esc(x.t) + ' ' + eur(x.a)).join(' · ') + '</p>' : '') +
@@ -207,12 +216,35 @@ function taxCard(S) {
 }
 
 // v1.8: salidas posibles de la fase, con sus señales, y qué parte de la cartera gana o pierde en cada una
-function exitsBlock(c) {
+function exitsBlock(c, ui) {
+  // v1.9: cada señal con su valor, su umbral y si se acerca o se aleja
+  const has = c.out.ex.some((e) => e.sig && e.sig.length), open = has && ui && ui.open.has('exits');
+  const sig = (e) => (!open || !e.sig ? '' : '<div class="sigs">' + e.sig.map((s) => '<div class="' + (s.ok === 1 ? 'y' : s.ok === 0 ? 'n' : 'q') + '"><i>' + (s.ok === 1 ? '✓' : s.ok === 0 ? '✗' : '?') + '</i><span>' + esc(s.l) + (s.v ? '<small class="muted">' + esc(s.v) + ' (umbral ' + esc(s.th) + ')' + (s.ok === 0 ? ' · le falta ' + esc(s.g) : '') + (s.mv ? ' · ' + esc(s.mv) : '') + '</small>' : '') + '</span></div>').join('') + '</div>');
   const o = c.out, sp = (s) => (s ? '<span class="xs"><i class="g" style="width:' + (s[0] * 100).toFixed(1) + '%"></i><i class="x" style="width:' + ((1 - s[0] - s[1]) * 100).toFixed(1) + '%"></i><i class="p" style="width:' + (s[1] * 100).toFixed(1) + '%"></i></span><small><span class="up">' + pct(s[0], 0, false) + '</span> · <span class="down">' + pct(s[1], 0, false) + '</span></small>' : '');
   const row = (l, sub, s) => '<div class="xr"><div><b>' + l + '</b><small class="muted">' + sub + '</small></div><div class="xv">' + sp(s) + '</div></div>';
   return '<div class="xrs">' + row('Si sigue igual', o.stay ? o.stay[0] + ' de ' + o.stay[1] + ' señales' : 'fase actual', o.now) +
-    o.ex.map((e) => row('→ ' + e.to + ' · ' + esc(e.l), (isNum(e.p) ? pct(e.p, 0, false) + ' · ' : '') + e.m + ' de ' + e.n + ' señales', e.s)).join('') +
+    o.ex.map((e) => row('→ ' + e.to + ' · ' + esc(e.l), (isNum(e.p) ? pct(e.p, 0, false) + ' · ' : '') + e.m + ' de ' + e.n + ' señales', e.s) + sig(e)).join('') +
+    (has ? '<button class="fold sub' + (open ? ' open' : '') + '" data-fold="exits"><h3>' + (open ? 'Ocultar' : 'Ver') + ' las señales de cada salida</h3>' + chev + '</button>' : '') +
     '<p class="foot">Verde, la parte de tu cartera que gana en esa fase; rojo, la que pierde.' + (o.au ? ' Probabilidades del autor del modelo.' : '') + '</p></div>';
+}
+
+// v1.9: apartados de una pantalla larga. Los vacíos no salen; con uno solo, no hace falta la barra
+function subTabs(key, cur, parts) {
+  const P = parts.filter((x) => x[2]);
+  if (!P.length) return '';
+  const on = P.find((x) => x[0] === cur) || P[0];
+  return (P.length > 1 ? '<div class="subtabs" role="tablist">' + P.map((x) => '<button role="tab" aria-selected="' + (x === on) + '" data-sub="' + key + ':' + x[0] + '" class="' + (x === on ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div>' : '') + on[2];
+}
+
+// v1.9: la conclusión de riesgo de Análisis en el escritorio (v17.70)
+function riskSumCard(S) {
+  const R = S.pkg.stress && S.pkg.stress.rk;
+  if (!R) return '';
+  const n1 = (x) => num(x, x < 10 ? 1 : 0), g = R.g, more = g ? g.n - Math.min(6, g.t.length) : 0;
+  return '<section class="card"><h2>Cuánto depende de unas pocas</h2><ul class="must">' +
+    '<li>Tienes ' + R.n + ' posiciones, pero por lo que pesan equivalen a <b>' + n1(R.eq) + '</b> iguales. ' + esc(R.a[0]) + ' es el ' + pct(R.a[1], 0, false) + ' y las cinco mayores, el ' + pct(R.c5, 0, false) + '. Si ' + esc(R.a[0]) + ' cayera a la mitad, la cartera perdería un <b class="down">' + pct(R.a[1] / 2, 0, false) + '</b>.</li>' +
+    (isNum(R.ne) ? '<li>Por cómo se mueven son todavía menos: unas <b>' + n1(R.ne) + '</b> apuestas independientes.' + (g ? ' Van a la vez ' + g.t.slice(0, 6).map(esc).join(', ') + (more > 0 ? ' y ' + more + ' más' : '') + ': el ' + pct(g.w, 0, false) + ' de la cartera.' : '') + (R.rc ? ' ' + esc(R.rc[0]) + ' pone ella sola el ' + pct(R.rc[1], 0, false) + ' de los vaivenes.' : '') + '</li>' : '') + '</ul>' +
+    '<p class="foot">Del escritorio, con los pesos del ' + date(String(S.pkg.generatedAt || '').slice(0, 10)) + (isNum(R.cov) && R.cov < 0.95 ? '. Los movimientos se miden en el ' + pct(R.cov, 0, false) + ' de la cartera, lo que tiene medio año de precios' : '') + '.</p></section>';
 }
 
 // v1.8: qué requiere tu atención. Las mismas filas y el mismo orden que Inicio en el escritorio (gravedad del motivo más peso).
@@ -235,7 +267,7 @@ function atenCard(S) {
 function stressCard(S) {
   const X = S.pkg.stress;
   if (!X || !X.rows) return '';
-  const c = X.cfg, L = { idx: 'La bolsa cae un ' + c.idx + ' %', rate: 'Suben los tipos', usd: 'El dólar baja un ' + c.usd + ' %', cry: 'La cripto cae un ' + c.cry + ' %', todo: 'Todo a la vez', bear: 'Todas las tesis en su bajista' };
+  const c = X.cfg, L = { idx: 'La bolsa cae un ' + c.idx + ' %', rate: 'Suben los tipos', usd: 'El dólar baja un ' + c.usd + ' %', cry: 'La cripto cae un ' + c.cry + ' %', todo: 'Todo a la vez', bear: 'Todas las tesis en su negativo' };
   const rows = X.rows.filter((r) => isNum(r.p)), mx = Math.max(0.01, ...rows.map((r) => -r.p)), open = S.ui.open.has('stress');
   return '<section class="card"><h2>Prueba de resistencia</h2>' + rows.map((r) => '<div class="dbar"><div class="dlbl"><span>' + esc(L[r.k] || r.k) + '</span><b class="down">' + pct(r.p, 1) + ' <small class="muted">' + signedEur(r.p * S.M.totals.value) + '</small></b></div><div class="dtrack neg"><i style="width:' + (Math.max(0, -r.p) / mx * 100).toFixed(1) + '%"></i></div>' +
       (open && r.top.length ? '<small class="muted">' + r.top.map((t) => esc(t[0]) + ' ' + pct(t[1], 0)).join(' · ') + '</small>' : '') + '</div>').join('') +
@@ -244,7 +276,7 @@ function stressCard(S) {
 }
 
 // ---------- Resumen ----------
-function cycleLine(c) {
+function cycleLine(c, ui) {
   if (!c || (!c.phase && !c.fga && !c.reg)) return '';
   let svg = '';
   if (isNum(c.phase)) {
@@ -275,7 +307,7 @@ function cycleLine(c) {
   return '<section class="card"><h2>Ciclo</h2>' + svg +
     '<div class="cyc-txt">' + (isNum(c.phase) ? '<b>Fase ' + c.phase + '</b> · ' : '') + esc(c.lbl || '') +
     (isNum(c.R) ? ' <span class="muted">· Rotation Score ' + num(c.R, 0) + '/100</span>' : '') + '</div>' +
-    (c.out && c.out.ex && c.out.ex.length ? exitsBlock(c) : c.next ? '<div class="cyc-next">→ Fase ' + c.next + ' · ' + esc(c.nextLbl || '') + (isNum(c.p) ? ' <b>' + pct(c.p, 0, false) + '</b>' : '') + '</div>' : '') +
+    (c.out && c.out.ex && c.out.ex.length ? exitsBlock(c, ui) : c.next ? '<div class="cyc-next">→ Fase ' + c.next + ' · ' + esc(c.nextLbl || '') + (isNum(c.p) ? ' <b>' + pct(c.p, 0, false) + '</b>' : '') + '</div>' : '') +
     (tags.length ? '<div class="tags">' + tags.join(' ') + '</div>' : '') + fga + reg + '</section>';
 }
 
@@ -291,6 +323,9 @@ export function summary(S) {
   const up = withChg.filter((d) => d.chg > 0).sort((a, b) => b.chg - a.chg).slice(0, 3);
   const down = withChg.filter((d) => d.chg < 0).sort((a, b) => a.chg - b.chg).slice(0, 3);
   const noDay = !withChg.length;
+  const movers = '<section class="card"><h2>Las que más suben</h2>' + (up.length ? up.map(moverRow).join('') : '<p class="empty">' + (noDay ? 'Esperando cotizaciones…' : 'Ninguna sube hoy.') + '</p>') + '</section>' +
+    '<section class="card"><h2>Las que más bajan</h2>' + (down.length ? down.map(moverRow).join('') : '<p class="empty">' + (noDay ? 'Esperando cotizaciones…' : 'Ninguna baja hoy.') + '</p>') + '</section>';
+  const cashCard = pkg.cash.length ? '<section class="card"><h2>Liquidez</h2>' + pkg.cash.map((c) => '<div class="kv"><span>' + esc(c.n) + '</span><b>' + eur(c.a) + '</b></div>').join('') + '</section>' : '';
   return '<section class="hero">' +
     '<div class="lbl">Patrimonio</div><div class="big">' + eur(T.grand) + '</div>' +
     '<div class="day ' + cls(T.dayPl) + '">' + (noDay ? '<span class="muted">Sin variación del día todavía</span>' : signedEur(T.dayPl) + ' · ' + pct(T.dayPct) + (M.anyToday ? ' hoy' : ' en la última sesión')) + '</div>' +
@@ -301,12 +336,12 @@ export function summary(S) {
       '<div><span>Liquidez</span><b>' + eur(T.cash) + '</b><small class="muted">' + (T.grand > 0 ? pct(T.cash / T.grand, 1, false) : '') + '</small></div>' +
     '</div></section>' +
     (alerts.count ? '<a class="card alert-link" href="#/avisos"><span class="badge">' + alerts.count + '</span> ' + (alerts.count === 1 ? 'aviso importante' : 'avisos importantes') + chev + '</a>' : '') +
-    atenCard(S) + histCard(S) + benchCard(S) + rdSumCard(S) + thesisCard(S) + returnCard(S) + stressCard(S) + divCard(S) + taxCard(S) +
-    cycleLine(pkg.cycle) +
-    '<section class="card"><h2>Las que más suben</h2>' + (up.length ? up.map(moverRow).join('') : '<p class="empty">' + (noDay ? 'Esperando cotizaciones…' : 'Ninguna sube hoy.') + '</p>') + '</section>' +
-    '<section class="card"><h2>Las que más bajan</h2>' + (down.length ? down.map(moverRow).join('') : '<p class="empty">' + (noDay ? 'Esperando cotizaciones…' : 'Ninguna baja hoy.') + '</p>') + '</section>' +
-    distCard(S) +
-    (pkg.cash.length ? '<section class="card"><h2>Liquidez</h2>' + pkg.cash.map((c) => '<div class="kv"><span>' + esc(c.n) + '</span><b>' + eur(c.a) + '</b></div>').join('') + '</section>' : '');
+    subTabs('st', S.ui.st, [
+      ['hoy', 'Hoy', atenCard(S) + movers],
+      ['rent', 'Rentabilidad', histCard(S) + benchCard(S) + rdSumCard(S) + returnCard(S) + thesisCard(S)],
+      ['risk', 'Riesgo y ciclo', riskSumCard(S) + stressCard(S) + cycleLine(pkg.cycle, S.ui) + distCard(S)],
+      ['eur', 'Dinero e impuestos', cashCard + divCard(S) + taxCard(S)],
+    ]);
 }
 
 // ---------- Posiciones ----------
@@ -397,7 +432,7 @@ function rangeBar(lo, hi, marks) {
     '<div class="rmark ' + m.k + '" style="left:' + pos(m.v).toFixed(1) + '%"><span>' + esc(m.l) + '</span></div>').join('') + '</div>';
 }
 
-function scenarios(d) {
+function scenarios(S, d) {
   const th = d.p.th || {}, sc = th.sc || {};
   const keys = SCN.filter(([k]) => sc[k] && isNum(sc[k].p));
   if (!keys.length) return '';
@@ -407,7 +442,9 @@ function scenarios(d) {
   const ev = sw > 0 ? sp / sw : null;
   const vals = keys.map(([k]) => sc[k].p).concat(isNum(now) ? [now] : []);
   const lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo) * 0.06 || hi * 0.05;
-  return '<section class="card"><h2>Escenarios</h2>' +
+  const R = d.read, H = hurdleOf(S), one = (x) => pct(Math.abs(x), 0, false);
+  const line = R && R.own ? '<p class="mo-h">' + [R.win ? 'Ganas con un ' + one(R.win.pr) + ' de probabilidad (de media, ' + pct(R.win.avg, 0) + ')' : null, R.lose ? (R.win ? 'pierdes' : 'Pierdes') + ' con un ' + one(R.lose.pr) + ' (' + pct(R.lose.avg, 0) + ')' : null].filter(Boolean).join(' y ') + '. Resultado medio, <b class="' + cls(R.ev) + '">' + pct(R.ev, 0) + '</b> hasta la fecha de cada escenario, con dividendos.</p>' : '';
+  return '<section class="card"><h2>Escenarios</h2>' + line +
     rangeBar(lo - pad, hi + pad, keys.map(([k, l]) => ({ v: sc[k].p, k: 'sc-' + k, l: SCN_SHORT[k] })).concat([{ v: now, k: 'now', l: 'hoy' }])) +
     '<table class="tbl"><thead><tr><th></th><th>Precio</th><th>Potencial</th><th>Prob.</th></tr></thead><tbody>' +
     keys.map(([k, l]) => {
@@ -420,11 +457,80 @@ function scenarios(d) {
     (isNum(d.irr) || isNum(d.irrW) ? '<div class="grid2 irr">' +
       (isNum(d.irr) ? '<div><span>TIR anual al base</span><b class="' + cls(d.irr) + '">' + pct(d.irr, 1) + '</b><small class="muted">hasta ' + date(sc.base.d) + (sc.base.dv > 0 ? ' · con ' + num(sc.base.dv, 2) + ' de dividendos' : '') + '</small></div>' : '') +
       (isNum(d.irr3) && isNum(d.irr) && d.irr - d.irr3 > 0.0005 ? '<div><span>Si tarda 3 años</span><b class="' + cls(d.irr3) + '">' + pct(d.irr3, 1) + '</b><small class="muted">la que se compara con tu listón</small></div>' : '') +
-      (isNum(d.irrW) ? '<div><span>TIR anual ponderada</span><b class="' + cls(d.irrW) + '">' + pct(d.irrW, 1) + '</b><small class="muted">con las probabilidades de la tesis</small></div>' : '') + '</div>' : '') +
-    (isNum(d.down) && d.down < 0 && isNum(d.pot) ? '<p class="small muted">Hasta el bajista perderías un ' + pct(-d.down, 0, false) + '; ' + (d.pot > 0 ? 'el recorrido al base lo compensa ' + num(d.pot / -d.down, 1) + ' veces.' : 'ya no queda recorrido hasta el base.') + '</p>' : '') +
+      (isNum(d.irrW) ? '<div><span>TIR anual ponderada</span><b class="' + cls(d.irrW) + '">' + pct(d.irrW, 1) + '</b><small class="muted">con las probabilidades de la tesis' + (R && isNum(R.irrW3) && R.irrW - R.irrW3 > 0.0005 ? '; ' + pct(R.irrW3, 1) + ' con un mínimo de 3 años' : '') + '</small></div>' : '') + '</div>' : '') +
+    (isNum(d.down) && d.down < 0 && isNum(d.pot) ? '<p class="small muted">En el negativo ' + (d.down <= -0.995 ? 'lo perderías todo' : 'perderías un ' + pct(-d.down, 0, false)) + '; ' + (d.pot > 0 ? 'el recorrido al base lo compensa ' + num(d.pot / -d.down, 1) + ' veces.' : 'ya no queda recorrido hasta el base.') + '</p>' : '') +
     (d.zone === 'bear' ? '<div class="aitem high zone"><b>Cotiza por debajo del escenario negativo</b><p>La tesis puede estar rota, o es una oportunidad si los supuestos del negativo siguen en pie. Revísala.</p></div>'
       : d.zone === 'base' ? '<div class="aitem med zone"><b>Ha alcanzado el escenario base</b><p>Sube el objetivo con razones nuevas o decide si vendes.</p></div>' : '') +
-    (isNum(now) ? '' : '<p class="foot">No se puede comparar: falta el cambio a ' + esc(cur) + '.</p>') + '</section>';
+    (isNum(now) ? '' : '<p class="foot">No se puede comparar: falta el cambio a ' + esc(cur) + '.</p>') + '</section>' + worthCard(S, d, H, cur);
+}
+// v1.9: a qué precio compensa y cuánto aguanta la tesis si el negativo es más probable (escritorio v16.80), con el precio de ahora
+function worthCard(S, d, H, cur) {
+  const R = d.read, now = d.pxTh, B = R && R.base;
+  if (!R || !B || !isNum(B.irr) || !(now > 0)) return '';
+  const all = priceFor(R, d.dy, H.h), base = B.own ? (B.p + B.dv) / Math.pow(1 + H.h, B.y) : H.h > d.dy ? B.p / Math.pow(1 + H.h - d.dy, B.y) : null, lim = bearLimit(R, H.h), pr = R.bear && R.bear.pr;
+  const row = (l, s, v) => '<div class="kv kt"><span>' + l + '<small class="muted">' + s + '</small></span><b>' + price(v, cur) + '<small class="' + (v >= now ? 'up' : 'down') + '">' + (Math.abs(now / v - 1) < 0.005 ? 'cotiza a ese precio' : v >= now ? 'cotiza un ' + pct(1 - now / v, 0, false) + ' por debajo' : 'tendría que caer un ' + pct(1 - v / now, 0, false)) + '</small></b></div>';
+  return '<section class="card worth"><h2>¿A qué precio compensa?</h2>' +
+    (all ? row('Contando todos los escenarios', 'da tu ' + num(H.h * 100, 0) + ' % anual con sus probabilidades', all) : '') + (base ? row('Solo con el caso base', 'da tu ' + num(H.h * 100, 0) + ' % si se cumple el base', base) : '') +
+    (lim != null && isNum(pr) ? '<h3>¿Y si el negativo es más probable?</h3><p class="mo-h">' + (lim <= 0 ? 'A este precio no llega a tu listón ni quitando el escenario negativo.' : lim >= 1 ? 'Llega a tu listón incluso si ocurre el negativo.' : pr > lim ? 'La tesis le da un ' + pct(pr, 0, false) + ' y, para llegar a tu listón, no debería pasar del ' + pct(lim, 0, false) + '.' : 'La tesis le da un ' + pct(pr, 0, false) + ' y sigue llegando a tu listón hasta el ' + pct(lim, 0, false) + '.') + '</p>' : '') + '</section>';
+}
+
+// ---------- v1.9: lectura de la tesis ----------
+const DOT = (t) => '<i class="dot ' + (t === 'neg' ? 'neg' : t === 'amb' ? 'amber' : t === 'pos' ? 'pos' : '') + '"></i>';
+const hurdleOf = (S) => { const h = S.pkg.hurdle || {}; return { h: isNum(h.h) ? h.h : 0.12, m: isNum(h.m) ? h.m : 0.08 }; };
+// Cómo está la tesis hoy: las cuatro preguntas de la ficha del escritorio. La del precio, con la cotización de ahora.
+function howCard(S, d) {
+  const L = (d.p.th && d.p.th.how) || [], Q = { biz: '¿Va bien el negocio?', sto: '¿Ha cambiado la historia?', dat: '¿Me puedo fiar de los datos?' }, H = hurdleOf(S);
+  if (!L.length) return '';
+  const R = d.read, i = R ? (isNum(R.irrW) ? R.irrW : d.irr) : null, rows = L.map((x) => ({ ...x, q: Q[x.k] || '' }));
+  if (isNum(i)) { const b = R.bear && R.bear.tot < -0.005 ? '; en el negativo pierdes ' + (R.bear.tot <= -0.995 ? 'todo' : 'un ' + pct(-R.bear.tot, 0, false)) : '';
+    rows.splice(Math.min(2, rows.length), 0, { q: '¿Compensa el precio?', v: pct(i, 1) + ' al año', t: i >= H.h ? 'pos' : i >= H.m ? 'amb' : 'neg', s: 'tu listón, ' + num(H.h * 100, 0) + ' %' + (isNum(R.irrW3) && R.irrW3 < H.h && i >= H.h ? '; si tarda 3 años, ' + pct(R.irrW3, 1) : '') + b }); }
+  return '<section class="card how"><h2>Cómo está la tesis hoy</h2>' + rows.map((x) => '<button class="hw" data-sub="ft:' + (x.k === 'dat' ? 'tes' : x.k ? 'neg' : 'val') + '" data-go="1">' + DOT(x.t) + '<div><span>' + x.q + '</span><b>' + esc(x.v) + '</b><small class="muted">' + esc(cap(x.s)) + '</small></div>' + chev + '</button>').join('') + '</section>';
+}
+// Qué te toca hacer: lo que decides tú y lo que falta para ponerla al día. Se resuelve en el escritorio.
+function todoCard(p) {
+  const T = p.th && p.th.todo;
+  if (!T) return '';
+  return '<section class="card"><h2>Qué te toca hacer</h2><div class="alist">' +
+    T.d.map((x) => '<div class="aitem high"><b>Decides tú</b><p>' + esc(x.t) + '</p>' + (x.f ? '<p class="hint">' + esc(x.f) + '</p>' : '') + '</div>').join('') +
+    (T.f ? '<div class="aitem ' + (T.g ? 'high' : 'med') + '"><b>' + (T.f === 1 ? 'Un dato por corregir en la tesis' : T.f + ' datos por corregir en la tesis') + (T.g ? ' (' + T.g + (T.g === 1 ? ' grave' : ' graves') + ')' : '') + '</b><p>Están en Tesis › Revisión del modelo. En el escritorio se copian todos de una vez.</p></div>' : '') +
+    T.k.map((x) => '<div class="aitem info"><b>' + esc(x.t) + '</b>' + (x.d ? '<p>' + esc(x.d) + '</p>' : '') + '</div>').join('') + '</div></section>';
+}
+// Riesgos por lo que está pasando. Los de un mismo racimo comparten causa y van juntos.
+function riskCard(p, ui) {
+  const R = p.th && p.th.rk;
+  if (!R || !R.it.length) return '';
+  const G = [['hit', 'Ya ha ocurrido'], ['sig', 'Da señales'], ['quiet', 'Sin señales'], ['off', 'Mitigados o descartados']], id = 'rk:' + p.id, open = ui.open.has(id);
+  const one = (x) => '<div class="rk"><b>' + esc(x.t) + '</b><div class="tags">' + (x.k ? chip('invalidaría la tesis', x.s === 'hit' || x.s === 'sig' ? 'bad' : '') : '') + (x.p ? chip('resta ' + x.p + (x.p === 1 ? ' punto' : ' puntos'), 'bad') : '') + (x.pr ? chip('probabilidad ' + x.pr) : '') + '</div>' +
+    [x.w ? 'No resta: ' + x.w : null, x.kpi, x.sl ? 'Criterio de venta: ' + x.sl : null].filter(Boolean).map((t) => '<small class="muted">' + esc(t) + '</small>').join('') + '</div>';
+  const list = (L) => { let h = ''; for (let i = 0; i < L.length;) { let j = i + 1; while (L[i].c && j < L.length && L[j].c === L[i].c) j++; const box = L.slice(i, j); h += box.length > 1 ? '<div class="clus"><small>Misma causa · ' + box.length + ' riesgos, cuentan como 1</small>' + box.map(one).join('') + '</div>' : one(L[i]); i = j; } return h; };
+  return '<section class="card"><h2>Riesgos</h2><p class="mo-h">' + esc(R.l) + '</p>' + G.map(([k, l]) => {
+    const L = R.it.filter((x) => x.g === k), late = k === 'quiet' || k === 'off';
+    return !L.length || (late && !open) ? '' : '<h3>' + l + '</h3>' + list(L);
+  }).join('') + (R.it.some((x) => x.g === 'quiet' || x.g === 'off') ? '<button class="fold sub' + (open ? ' open' : '') + '" data-fold="' + esc(id) + '"><h3>' + (open ? 'Ocultar los que no dan señales' : 'Ver los que no dan señales · ' + R.it.filter((x) => x.g === 'quiet' || x.g === 'off').length) + '</h3>' + chev + '</button>' : '') + '</section>';
+}
+// Lo que queda de año para cumplir la guía
+function guideCard(p) {
+  const L = (p.th && p.th.gr) || [];
+  if (!L.length) return '';
+  const u = (v, x) => kpiVal(v, x.u) + (x.c && x.u !== '%' ? ' ' + esc(x.c) : '');
+  return '<section class="card"><h2>Lo que queda de año para la guía</h2>' + L.map((x) => '<h3>' + esc(x.m) + ' · ' + x.y + '</h3><p class="mo-h">Lleva ' + u(x.v, x) + ' en ' + x.n + ' meses, el ' + pct(x.pct, 0, false) + ' de la parte media.</p>' +
+    x.it.map((i) => '<div class="kv kt"><span>' + (i[0] === 'cifra' ? 'Guía' : 'Parte ' + i[0]) + ' <small class="muted">' + u(i[1], x) + '</small></span><b class="' + (i[2] ? 'up' : '') + '">' + (i[2] ? 'ya cumplida' : isNum(i[3]) ? (Math.abs(i[3]) < 0.005 ? 'al ritmo de ahora' : num(Math.abs(i[3]) * 100, 0) + ' % ' + (i[3] > 0 ? 'más' : 'menos') + ' ritmo') : '—') + (!i[2] && isNum(i[4]) ? '<small class="muted">' + pct(i[4], 0) + ' sobre el mismo tramo del año anterior</small>' : '') + '</b></div>').join('')).join('') +
+    '<p class="foot">Ritmo mensual que hace falta en lo que queda de año, frente al que lleva.</p></section>';
+}
+// Por qué cambió el objetivo entre las dos últimas versiones de la tesis
+function whyCard(p) {
+  const w = p.th && p.th.why;
+  if (!w) return '';
+  const cur = p.th.cur || p.cur;
+  return '<section class="card"><h2>Por qué cambia el objetivo</h2><p class="mo-h">De ' + price(w.a, cur) + ' a ' + price(w.b, cur) + ' desde el ' + date(w.d) + ': <b class="' + cls(w.tot) + '">' + pct(w.tot, 0) + '</b>. En puntos:</p>' + bars(w.st) +
+    (w.m ? '<div class="aitem med"><p>Casi todo el cambio es múltiplo: la empresa no gana más, se supone que el mercado pagará más.</p></div>' : '') + '</section>';
+}
+function askCard(p, ui) {
+  const L = (p.th && p.th.ask) || [];
+  if (!L.length) return '';
+  const id = 'ask:' + p.id, open = ui.open.has(id), n = p.th.askN || L.length;
+  return '<section class="card"><button class="fold' + (open ? ' open' : '') + '" data-fold="' + esc(id) + '"><h2>Preguntas para la dirección · ' + n + '</h2>' + chev + '</button>' +
+    (open ? '<ol class="must">' + L.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ol><p class="foot">Lo que la tesis sabe que falta: promesas sin cumplir, retrasos y datos que no se encontraron.' + (n > L.length ? ' Hay ' + (n - L.length) + ' más en el escritorio, en Seguimiento.' : '') + '</p>' : '') + '</section>';
 }
 
 // ---------- schema 3: claves de valoración, KPI críticos y revisión del modelo ----------
@@ -491,11 +597,13 @@ function acctCard(p) {
 const LV = { '✅': ['va bien', 'ok'], '➖': ['sin cambios', ''], '⚠️': ['a vigilar', 'warn'], '❌': ['rota', 'bad'] };
 function sumCard(p) {
   const th = p.th || {}, must = th.must || [], lv = th.lv;
+  const cond = th.cond || [];
   if (!th.head && !must.length && !lv) return '';
   const v = lv ? LV[lv.v] || [lv.v, ''] : null;
   return '<section class="card sum"><h2>La tesis en breve</h2>' +
     (th.head ? '<p class="head">' + esc(th.head) + '</p>' : '') +
-    (must.length ? '<h3>Qué tiene que pasar</h3><ul class="must">' + must.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
+    (cond.length ? '<h3>Qué tiene que pasar</h3>' + cond.map((c) => '<div class="cn">' + DOT(c.n) + '<div><span>' + esc(c.t) + '</span>' + (c.s ? '<small class="' + (c.n === 'neg' ? 'down' : c.n === 'pos' ? 'up' : c.n === 'amb' ? 'warn-t' : 'muted') + '">' + esc(cap(c.s)) + (c.d ? ' <span class="muted">· ' + esc(c.d) + '</span>' : '') + '</small>' : '<small class="muted">Sin KPI ni catalizador que lo mida</small>') + '</div></div>').join('') :
+      must.length ? '<h3>Qué tiene que pasar</h3><ul class="must">' + must.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') +
     (lv ? '<div class="lv"><div class="lv-h">' + chip('Último veredicto: ' + v[0], v[1]) + (lv.d ? ' <small class="muted">' + date(lv.d) + ' · ' + ago(lv.d) + '</small>' : '') + '</div><p>' + esc(lv.t) + '</p></div>' : '') +
     '</section>';
 }
@@ -556,9 +664,10 @@ function kpiCard(p) {
   const ks = (p.th && p.th.kpis) || [];
   if (!ks.length) return '';
   return '<section class="card"><h2>KPI críticos</h2>' + ks.map((k) => {
-    const ok = KPI_OK[k.ok] || null, last = k.tx ? esc(k.tx) : kpiVal(k.v, k.u), th = kpiVal(k.th, k.u);
+    const soon = k.so && (!k.ok || k.ok === 'sin_dato'), ok = soon ? ['aún no toca', ''] : KPI_OK[k.ok] || null, last = k.tx ? esc(k.tx) : kpiVal(k.v, k.u), th = kpiVal(k.th, k.u);
     const op = k.op === 'cualitativo' ? 'hito' : k.op === 'creciente' ? 'debe crecer' : th != null ? esc(k.op === '>=' ? '≥' : k.op === '<=' ? '≤' : k.op === '==' ? '=' : k.op || '') + ' ' + th : null;
-    return '<div class="kpi"><div><b>' + esc(k.n) + '</b><small class="muted">' + [last != null ? 'Último: ' + last + (k.per ? ' (' + esc(k.per) + ')' : '') : 'Sin dato todavía', op ? 'umbral ' + op : null].filter(Boolean).join(' · ') + '</small>' + (k.yy ? '<small class="' + (k.yy[1] === 1 ? 'up' : k.yy[1] === 0 ? 'down' : 'muted') + '">' + esc(k.yy[0]) + (k.yy[2] ? ' <span class="muted">· frente a ' + esc(k.yy[2]) + ' diría lo contrario</span>' : '') + '</small>' : '') + kpiSpark(k) + '</div>' +
+    return '<div class="kpi"><div><b>' + esc(k.n) + '</b><small class="muted">' + [last != null ? 'Último: ' + last + (k.per ? ' (' + esc(k.per) + ')' : '') : 'Sin dato todavía', op ? 'umbral ' + op : null].filter(Boolean).join(' · ') + '</small>' + (k.yy ? '<small class="' + (k.yy[1] === 1 ? 'up' : k.yy[1] === 0 ? 'down' : 'muted') + '">' + esc(k.yy[0]) + (k.yy[2] ? ' <span class="muted">· frente a ' + esc(k.yy[2]) + ' diría lo contrario</span>' : '') + '</small>' : '')+ (soon ? '<small class="muted">Se juzga ' + esc(k.so.w) + (k.so.v != null && last == null ? '; va por ' + kpiVal(k.so.v, k.u) + (k.so.p ? ' (' + esc(k.so.p) + ')' : '') : '') + '</small>' : '') +
+      (k.go ? '<small class="' + (k.go.pct >= 1 ? 'up' : k.go.pct < 0.5 ? 'warn-t' : 'muted') + '">Meta ' + esc(k.go.op) + ' ' + kpiVal(k.go.v, k.u) + (k.go.pct >= 1 ? ' · alcanzada' : k.go.op === '>' ? ' · va por el ' + pct(k.go.pct, 0, false) : '') + '</small>' : '') + kpiSpark(k) + '</div>' +
       (ok ? chip(ok[0], ok[1]) : '') + '</div>';
   }).join('') + '</section>';
 }
@@ -591,12 +700,13 @@ function healthCard(p) {
     '</section>';
 }
 
+const SELL_ST = { alcanzado: 'alcanzado', cerca: 'cerca', lejos: 'lejos', luego: 'se juzga más adelante' };
 function sellCard(p) {
   const s = (p.th && p.th.sell) || [];
   if (!s.length) return '';
   return '<section class="card"><h2>Criterios de venta</h2><ul class="sell">' + s.map((c) =>
     '<li class="' + (c.x ? 'hit' : '') + '"><span class="mark">' + (c.x ? '!' : '') + '</span><div>' + esc(c.t) +
-    '<div class="tags">' + (c.l ? chip(c.l) : '') + (c.x ? chip('tocado', 'bad') : '') + '</div></div></li>').join('') + '</ul></section>';
+    '<div class="tags">' + (c.l ? chip(c.l) : '') + (c.x ? chip('tocado', 'bad') : SELL_ST[c.st] ? chip(SELL_ST[c.st], c.n === 'neg' ? 'bad' : c.n === 'amb' ? 'warn' : c.n === 'pos' ? 'ok' : '') : '') + (c.g && !c.x ? ' <small class="muted">' + esc(c.g) + '</small>' : '') + '</div></div></li>').join('') + '</ul></section>';
 }
 
 function datesCard(p) {
@@ -607,12 +717,15 @@ function datesCard(p) {
   const cats = th.cats || [], loose = cats.filter((c) => c.w || c.e);
   cats.filter((c) => !c.w && !c.e && !(th.ev || []).some((e) => e.d === c.d)).forEach((c) => rows.push({ d: c.d, k: 'Catalizador', t: c.t, late: c.o }));
   if (th.review) rows.push({ d: th.review, k: 'Revisión de la tesis', t: '' });
-  if (!rows.length && !loose.length) return '';
+  const CS = th.catS, aft = th.aft || [];
+  if (!rows.length && !loose.length && !CS && !aft.length) return '';
   rows.sort((a, b) => (a.d < b.d ? -1 : 1));
-  return '<section class="card"><h2>Próximas fechas</h2>' + rows.map((r) =>
+  return '<section class="card"><h2>Fechas y catalizadores</h2>' + (CS ? '<p class="mo-h">' + esc(CS.l) + (CS.h ? ' ' + esc(CS.h) : '') + '</p>' : '') + rows.map((r) =>
     '<div class="date-row"><div class="date-d"><b>' + date(r.d) + '</b><small>' + when(r.d) + '</small></div><div><b>' + esc(r.k) + '</b>' +
     (r.late ? ' ' + chip('vencido sin cerrar', 'warn') : '') + (r.ok === true ? ' ' + chip('confirmada', 'ok') : r.ok === false ? ' ' + chip('estimada') : '') + (r.t ? '<p>' + esc(r.t) + '</p>' : '') + (isResults(r.k) && daysUntil(r.d) >= 0 ? kpiHint(p) : '') + '</div></div>').join('') +
-    (loose.length ? '<h3>Catalizadores sin día fijo</h3>' + loose.map((c) => '<div class="kv top"><span>' + esc(c.t) + '</span><b class="' + (c.o ? 'warn-t' : 'muted') + '">' + (c.w ? esc(c.w) : '≈ ' + date(c.d)) + '</b></div>').join('') + (loose.some((c) => c.e) ? '<p class="foot">≈ = fecha que el escritorio deduce del texto de la tesis.</p>' : '') : '') + '</section>';
+    (loose.length ? '<h3>Catalizadores sin día fijo</h3>' + loose.map((c) => '<div class="kv kt"><span>' + esc(c.t) + '</span><b class="' + (c.o ? 'warn-t' : 'muted') + '">' + (c.w ? esc(c.w) : '≈ ' + date(c.d)) + '</b></div>').join('') + (loose.some((c) => c.e) ? '<p class="foot">≈ = fecha que el escritorio deduce del texto de la tesis.</p>' : '') : '') +
+    (CS && CS.dn.length ? '<h3>Catalizadores resueltos</h3>' + CS.dn.map((c) => '<div class="kv kt"><span>' + esc(c.t) + '</span><b class="' + (c.ok ? 'up' : 'down') + '">' + (c.ok ? 'cumplido' : 'ha fallado') + (c.p ? ' · ' + (c.p > 0 ? '+' : '−') + Math.abs(c.p) : '') + (c.d ? '<small class="muted">' + date(c.d) + '</small>' : '') + '</b></div>').join('') : '') +
+    (aft.length ? '<h3>Ha pasado después del modelo</h3><p class="mo-h">La tesis se escribió antes: comprueba si cambian algo.</p>' + aft.map((x) => '<div class="kv kt"><span>' + esc(x.t) + '</span><b class="warn-t">' + date(x.d) + '</b></div>').join('') : '') + '</section>';
 }
 
 function textBlock(id, title, body, ui) {
@@ -654,11 +767,13 @@ export function detail(S, id) {
     '<div class="day ' + cls(d.chg) + '">' + (isNum(d.chg) ? pct(d.chg) + ' ' + (d.today ? 'hoy' : 'en la última sesión') + ' · ' + signedEur(d.dayPl) : '<span class="muted">Sin variación del día</span>') + '</div>' +
     '<div class="muted small">' + esc(d.src) + ' · ' + (d.isLive ? (d.today ? time(d.at) : dateTime(new Date(d.at).toISOString())) : 'precio del ' + dateTime(S.pkg.generatedAt)) + '</div>' +
     (p.strat ? '<div class="tags">' + chip(p.strat, 'accent') + '</div>' : '') + '</section>' +
+    howCard(S, d) + subTabs('ft', S.ui.ft, [['res', 'Resumen', todoCard(p) +
     '<section class="card"><h2>Posición</h2><div class="grid2">' +
       '<div><span>Valor</span><b>' + eur(d.val) + '</b></div>' +
       '<div><span>Peso</span><b>' + pct(d.w, 1, false) + '</b></div>' +
       '<div><span>Ganancia</span><b class="' + cls(d.pl) + '">' + signedEur(d.pl) + '</b></div>' +
       '<div><span>Ganancia %</span><b class="' + cls(d.plPct) + '">' + pct(d.plPct, 1) + '</b></div>' +
+      (p.dg ? '<div><span>Con dividendos</span><b class="' + cls(d.pl + p.dg.e) + '">' + signedEur(d.pl + p.dg.e) + '</b><small class="muted">' + eur(p.dg.e) + ' cobrados, brutos</small></div><div><span>Con dividendos %</span><b class="' + cls(d.pl + p.dg.e) + '">' + (p.inv > 0 ? pct((d.pl + p.dg.e) / p.inv, 1) : '—') + '</b></div>' : '') +
       '<div><span>Títulos</span><b>' + secret(num(p.sh, p.sh % 1 ? 4 : 0)) + '</b></div>' +
       '<div><span>Precio medio</span><b>' + price(p.buy, cur) + '</b></div>' +
       '<div><span>Invertido</span><b>' + eur(p.inv) + '</b></div>' +
@@ -672,10 +787,13 @@ export function detail(S, id) {
       '<div class="rlbl"><span>' + price(p.lo, cur) + '</span><span>' + price(p.hi, cur) + '</span></div>' : '') +
     (isNum(d.pl) && d.pl < 0 && p.tax && p.tax.free && daysUntil(p.tax.free) > 0 ? '<p class="hint warn-t">Regla de recompra: compraste el ' + date(p.tax.lb) + '. Si vendes solo una parte con pérdida antes del ' + date(p.tax.free) + ', la de los títulos que sigas teniendo de esa compra se aplaza hasta que los vendas.</p>' : '') +
     '</section>' +
-    sumCard(p) + priceCard(S, d) + rdCard(p, S.pkg.generatedAt) + scenarios(d) + valCard(Object.assign({ pkgAt: S.pkg.generatedAt }, d), S.ui) + keysCard(p) + acctCard(p) + healthCard(p) + kpiCard(p) + reviewCard(p, S.ui) + sellCard(p) + datesCard(p) +
+    priceCard(S, d) + sumCard(p) + datesCard(p)],
+    ['val', 'Valoración', scenarios(S, d) + whyCard(p) + valCard(Object.assign({ pkgAt: S.pkg.generatedAt }, d), S.ui) + keysCard(p) + rdCard(p, S.pkg.generatedAt)],
+    ['neg', 'Negocio', healthCard(p) + kpiCard(p) + guideCard(p) + riskCard(p, S.ui) + sellCard(p)],
+    ['tes', 'Tesis', reviewCard(p, S.ui) + acctCard(p) + askCard(p, S.ui) +
     textBlock('t:' + p.id, 'Tesis', p.th && p.th.text, S.ui) +
     textBlock('c:' + p.id, 'Catalizadores', p.th && p.th.cat, S.ui) +
-    textBlock('r:' + p.id, 'Riesgos', p.th && p.th.risks, S.ui) +
+    textBlock('r:' + p.id, 'Riesgos', p.th && p.th.risks, S.ui)]]) +
     '<p class="foot">Salud, avisos, escenarios y criterios son del escritorio, a fecha de ' + dateTime(S.pkg.generatedAt) + '.</p>';
 }
 
@@ -693,6 +811,8 @@ export function alerts(S) {
   }).join('') + '<p class="foot">Lo calcula el móvil con la cotización de ahora frente a los escenarios de la tesis.</p>');
   if (A.grave.length) h += sec('Fallos graves en las tesis', A.grave.map((x) => '<div class="aitem high"><b>' + link(x.p) + '</b><p>' + esc(x.r.t) + '</p>' + (x.r.fx ? '<p class="hint">' + esc(x.r.fx) + '</p>' : '') + '</div>').join('') +
     '<p class="foot">Cambian la conclusión de la tesis (regla de compra, objetivo o deuda): corrígelos antes de decidir con ella.</p>');
+  if (A.decide.length) h += sec('Te toca decidir', A.decide.map((x) => '<div class="aitem med"><b>' + link(x.p) + '</b>' + x.d.map((y) => '<p>' + esc(y.t) + '</p>').join('') + '</div>').join('') + '<p class="foot">La decisión se anota en el escritorio, en Avisos e historial de cada tesis.</p>');
+  if (A.tax.length) h += sec('Plazos de Hacienda', A.tax.map(taxRow).join(''));
   if (A.sell.length) h += sec('Criterios de venta tocados', A.sell.map((x) => '<div class="aitem high"><b>' + link(x.p) + ' · ' + esc(x.s.t) + '</b>' + (x.s.l ? '<div class="tags">' + chip(x.s.l) + '</div>' : '') + '</div>').join(''));
   if (A.thesis.length) h += sec('Avisos de las tesis', A.thesis.map((x) => '<div class="aitem ' + (x.a.s === 'high' ? 'high' : 'med') + '"><b>' + link(x.p) + ' · ' + esc(x.a.t) + '</b>' + (x.a.d ? '<p>' + esc(x.a.d) + '</p>' : '') + '</div>').join(''));
   if (A.review.length) h += sec('Revisión del modelo', A.review.map((x) => '<div class="aitem med"><b>' + link(x.p) + '</b><p>' + esc(x.r.t) + '</p></div>').join('') + '<p class="foot">Avisos de coherencia de la valoración. No cuentan como avisos importantes ni cambian la nota de salud.</p>');

@@ -37,7 +37,7 @@ export function curLabel(c) { return CUR_SYM[c] || c || ''; }
 
 export function priceDecimals(x) {
   const a = Math.abs(x);
-  return a >= 10000 ? 0 : a >= 1 ? 2 : a >= 0.01 ? 4 : 6;
+  return a >= 10000 || a === 0 ? 0 : a >= 1 ? 2 : a >= 0.01 ? 4 : 6;
 }
 export function price(x, cur) {
   if (!isNum(x)) return '—';
